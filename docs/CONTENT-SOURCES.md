@@ -2,7 +2,7 @@
 
 All product claims and commands on the website come from the product repository
 [splotlabs/splot](https://github.com/splotlabs/splot) at commit
-`0616c379f300ccca7afbfcab401444de1c5122b4` (2026-11-27).
+`be63729b8d439373ca708e6512ccf2d3f50f6a9b` (2026-11-29).
 
 The website does not fetch upstream content at build time. At runtime, only the benchmarks page
 fetches content: the published datasets in the `published/` directory of
