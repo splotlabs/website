@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { studio } from "../src/data/site";
 
 const widths = [320, 390, 768, 1440];
 
@@ -119,6 +120,65 @@ test("the page is usable without JavaScript", async ({ browser }) => {
   await expect(page.locator("#install code").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Install from source" })).toBeVisible();
   await expect(page.locator("button[data-copy]").first()).toBeHidden();
+  await context.close();
+});
+
+test("Studio downloads use the stable aliases and work at 320px without JavaScript", async ({
+  browser,
+}) => {
+  const releases = "https://github.com/splotlabs/splot-studio/releases";
+  const downloads = [
+    {
+      platform: "Windows x86_64",
+      label: "Download Windows Setup (.exe)",
+      url: `${releases}/latest/download/splot-studio-windows-x86_64-setup.exe`,
+    },
+    {
+      platform: "macOS Apple Silicon",
+      label: "Download macOS installer (.pkg)",
+      url: `${releases}/latest/download/splot-studio-macos-arm64.pkg`,
+    },
+    {
+      platform: "Linux x86_64",
+      label: "Download Linux AppImage",
+      url: `${releases}/latest/download/splot-studio-linux-x86_64.AppImage`,
+    },
+  ];
+  expect(studio.downloads).toMatchObject(downloads);
+
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 320, height: 900 },
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "Splot Studio" });
+  const fallback = section.getByRole("link", { name: "All releases" });
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute("href", releases);
+
+  if (studio.downloadsPublished) {
+    for (const [index, download] of downloads.entries()) {
+      const card = section.getByRole("article").nth(index);
+      await expect(card.getByRole("heading")).toHaveText(download.platform);
+      await expect(card.getByRole("paragraph")).toHaveText(studio.downloads[index].requirements);
+      const link = card.getByRole("link", { name: download.label, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href", download.url);
+    }
+    await fallback.focus();
+    for (const download of [...downloads].reverse()) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(section.getByRole("link", { name: download.label })).toBeFocused();
+    }
+  } else {
+    await expect(section.getByText("Stable installers are not available yet.")).toBeVisible();
+    await expect(section.getByRole("link")).toHaveCount(1);
+    await page.getByRole("main").getByRole("link", { name: "View source", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(fallback).toBeFocused();
+  }
+  await expect(page.locator("#install code").first()).toBeVisible();
   await context.close();
 });
 

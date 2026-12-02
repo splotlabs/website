@@ -1,6 +1,6 @@
 # Content sources
 
-All product claims and commands on the website come from the product repository
+Toolkit claims and commands on the website come from the product repository
 [splotlabs/splot](https://github.com/splotlabs/splot) at commit
 `51cbb5ebe9645be015b22343ffa7623bf42b6e54` (2026-12-01).
 
@@ -35,6 +35,25 @@ Status values:
 | "The project reports that the encoder, decoder and validator work end to end…"                                                                | `README.md`, "Where it stands."                             | Documented. The website states it as a report from the project. |
 | "Uses outside its permissions, including typical commercial deployments, require a separate agreement…"                                       | `LICENSE.md`, license body; `README.md`, "License."         | Documented. README wording as revised in splot PR 1791          |
 | `public/favicon.svg`, `src/brand/og.svg`, `public/og.png`                                                                                     | Adapted from `docs/assets/hero.svg`                         | Checked against the SVG markup                                  |
+
+## Splot Studio
+
+The [Studio README](https://github.com/splotlabs/splot-studio/blob/9b049ed1a72fa6b9e24a0674b5ccdd57c2a1bf0c/README.md)
+describes the desktop application. The
+[release notes](https://github.com/splotlabs/splot-studio/blob/9b049ed1a72fa6b9e24a0674b5ccdd57c2a1bf0c/docs/release/RELEASE-NOTES-0.1.0.md)
+at that commit document the requirements for test packages. The Linux value of glibc 2.39
+is the build runner value. Check the measured value in the stable package's `BUILD.json`.
+Verify all requirements against the first stable packages before activation.
+
+The [Studio download contract](https://github.com/splotlabs/splot-studio/issues/28)
+defines exact installer names for Windows x86_64, macOS Apple Silicon and Linux x86_64.
+The links use GitHub's `releases/latest/download/` paths. The
+[Studio release workflow specification](https://github.com/splotlabs/splot-studio/issues/107)
+requires the same aliases for every complete stable release and calls for public download checks.
+The page also links to All releases for release details and checksums.
+
+As of 2026-12-02, the GitHub API returned HTTP 404 for the latest Studio release.
+The page shows the unavailable state and All releases. See the first activation procedure in `DEPLOYMENT.md`.
 
 ## Benchmarks page
 

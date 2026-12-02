@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Command from "../components/Command.astro";
 import CommandPanel from "../components/CommandPanel.astro";
-import { cApi, encodeOptions, install, links, repo, workflow } from "../data/site";
+import { cApi, encodeOptions, install, links, repo, studio, workflow } from "../data/site";
 
 const description =
   "splot is an encoder, a decoder and a validator for AV2, the next-generation video codec. One binary, written in safe Rust. Pre-alpha and source-available.";
@@ -25,6 +25,31 @@ const description =
       </a>
       <a class="btn btn-quiet" href={repo}>
         View source
+      </a>
+    </p>
+  </section>
+
+  <section class="section" id="studio" aria-labelledby="studio-h">
+    <h2 id="studio-h">Splot Studio</h2>
+    <p class="intro">A desktop application for encoding video to AV2.</p>
+    {studio.downloadsPublished ? (
+      <div class="grid studio-downloads">
+        {studio.downloads.map(({ platform, requirements, label, url }) => (
+          <article class="card">
+            <h3>{platform}</h3>
+            <p>{requirements}</p>
+            <a class="btn btn-quiet" href={url}>
+              {label}
+            </a>
+          </article>
+        ))}
+      </div>
+    ) : (
+      <p class="after">Stable installers are not available yet.</p>
+    )}
+    <p class="after">
+      <a class="btn btn-quiet" href={studio.releases}>
+        All releases
       </a>
     </p>
   </section>

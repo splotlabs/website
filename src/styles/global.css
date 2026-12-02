@@ -516,6 +516,18 @@ button[data-copy]:active {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
+.studio-downloads {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.studio-downloads .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.studio-downloads .btn {
+  margin-top: auto;
+  text-align: center;
+}
 .card,
 .tile {
   padding: clamp(1.25rem, 3vw, 2rem);
