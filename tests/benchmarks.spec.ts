@@ -1136,8 +1136,37 @@ for (const width of [320, 390, 1440]) {
     }
     await expect(page.locator("#summary-streams")).toHaveAttribute("open", "");
     await expect(historyCase).toHaveValue(selected);
+    await page.locator("#f-machine").selectOption(X86);
+    await expect(historyCase).toHaveValue(selected);
   });
 }
+
+test("legacy fragment selects the linked metric unless an explicit metric takes priority", async ({
+  page,
+}) => {
+  await withData(page);
+  for (const [query, expected] of [
+    ["open=throughput,speedup", "speedup"],
+    ["metric=throughput&open=speedup", "throughput"],
+  ]) {
+    await page.goto(`${datasetUrl}&${query}#view-speedup`);
+    await expect(metric(page, expected)).toBeChecked();
+    await expect(page).toHaveURL(/#view-comparison$/);
+  }
+});
+
+test("comparison identifies decoder builds with the same name", async ({ page }) => {
+  await withData(page);
+  const a = impl("fixture-a");
+  const b = { ...impl("fixture-b"), name: a.name };
+  await serveSummary(page, (s) => {
+    impl("fixture-b", s).name = a.name;
+  });
+  await page.goto(`${datasetUrl}&metric=speedup&baseline=fixture-a`);
+  const displayed = `${b.name} ${b.release.version} (${b.commit.slice(0, 12)}) / ${label("fixture-a")} · ×`;
+  await expect(table(page).getByRole("columnheader", { name: displayed })).toBeVisible();
+  await expect(page.locator('#f-sort option[value="fixture-b"]')).toHaveText(displayed);
+});
 
 test("the filters work with the keyboard", async ({ page }) => {
   await withData(page);
@@ -1194,6 +1223,7 @@ test("mobile rows keep stream and result labels visible at 390 pixels", async ({
       const box = cell.getBoundingClientRect();
       return {
         label: cell.getAttribute("data-label"),
+        renderedLabel: getComputedStyle(cell, "::before").content,
         left: box.left,
         right: box.right,
         top: box.top,
@@ -1203,7 +1233,9 @@ test("mobile rows keep stream and result labels visible at 390 pixels", async ({
   );
   expect(visibleCells.length).toBeGreaterThan(1);
   for (const [i, cell] of visibleCells.entries()) {
-    expect(cell.label).toBeTruthy();
+    const decoder = s1.implementations[i].name;
+    expect(cell.label).toBe(`${decoder} · frames/s`);
+    expect(cell.renderedLabel).toContain(cell.label);
     expect(cell.left).toBeGreaterThanOrEqual(0);
     expect(cell.right).toBeLessThanOrEqual(390);
     if (i > 0) expect(cell.top).toBeGreaterThanOrEqual(visibleCells[i - 1].bottom - 1);

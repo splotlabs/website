@@ -1460,8 +1460,12 @@ h3 {
     overflow: auto;
     scroll-padding-top: 5rem;
   }
-  #comparison-table:has(> thead th:nth-child(7)) #stream-detail-name {
-    top: 0;
+  #stream-detail-name {
+    position: static;
+  }
+  .open-stream-label {
+    display: block;
+    color: var(--text);
   }
   #comparison-table:has(> thead th:nth-child(7)) {
     table-layout: auto;

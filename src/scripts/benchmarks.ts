@@ -305,6 +305,11 @@ async function start() {
     return;
   }
   const params = new URLSearchParams(location.search);
+  const legacy = metrics.find(([key]) => location.hash === `#view-${key}`);
+  if (legacy) {
+    params.set("open", [legacy[0], params.get("open")].filter(Boolean).join(","));
+    history.replaceState(null, "", `${location.pathname}${location.search}#view-comparison`);
+  }
   const wanted = params.get("dataset");
   const known = index.datasets.some((d) => d.dataset_id === wanted);
   // Without a promoted dataset: the newest complete dataset, else the newest dataset.
@@ -389,9 +394,13 @@ function openTarget(event: Event) {
 // ---------- Rendering ----------
 
 /** Draws the forms and the results. Use update() when the form options stay the same. */
+const selectedHistoryCase = () =>
+  document.querySelector<HTMLSelectElement>("#f-history-case")?.value;
+
 function render(note = "") {
   if (!app) return;
   const focused = document.activeElement?.getAttribute("name");
+  const historyCase = selectedHistoryCase();
   body = current
     ? { summary: h("div", { class: "bench-body" }), detail: h("div", { class: "bench-body" }) }
     : null;
@@ -403,7 +412,7 @@ function render(note = "") {
     current ? explore(current) : "",
     body?.detail ?? "",
   );
-  update();
+  update("scope", "", historyCase);
   if (focused) {
     const again = `[name="${CSS.escape(focused)}"]`;
     (
@@ -413,10 +422,10 @@ function render(note = "") {
 }
 
 /** Draws the results for the current view. Open details stay open. */
-function update(changed = "scope", pageAnchor = "") {
+function update(changed: string, pageAnchor = "", historyCase = selectedHistoryCase()) {
   if (!app || !body || !current) return;
   const open = [...app.querySelectorAll("details[open]")].map((d) => d.id);
-  for (const section of views(current, changed, pageAnchor)) {
+  for (const section of views(current, changed, pageAnchor, historyCase)) {
     const old = document.getElementById(section.id);
     if (old) old.replaceWith(section);
     else (section.id === "view-summary" ? body.summary : body.detail).append(section);
@@ -525,13 +534,18 @@ function explore(s: Summary): HTMLElement {
   return sec;
 }
 
+function decoderName(s: Summary, i: Implementation) {
+  const name = i.name || i.id;
+  if (!s.implementations.some((other) => other !== i && (other.name || other.id) === name))
+    return name;
+  const full = implLabel(i);
+  return s.implementations.some((other) => other !== i && implLabel(other) === full)
+    ? `${full} · ${i.id}`
+    : full;
+}
+
 function decoderFields(s: Summary): HTMLElement[] {
-  const name = (i: Implementation) => {
-    const unique =
-      i.name && !s.implementations.some((other) => other !== i && other.name === i.name);
-    return unique ? i.name : implLabel(i);
-  };
-  const options = s.implementations.map((i): Opt => [i.id, name(i)]);
+  const options = s.implementations.map((i): Opt => [i.id, decoderName(s, i)]);
   if (view.metric === "scaling") return [field("scale", "Decoder", options, view.scale)];
   const decoders = h(
     "fieldset",
@@ -548,7 +562,7 @@ function decoderFields(s: Summary): HTMLElement[] {
           checked: view.decoders.includes(i.id),
           "aria-label": implLabel(i),
         }),
-        name(i),
+        decoderName(s, i),
       ),
     ),
   );
@@ -671,7 +685,12 @@ function meta(s: Summary): HTMLElement {
 
 // ---------- Views ----------
 
-function views(s: Summary, changed: string, pageAnchor: string): HTMLElement[] {
+function views(
+  s: Summary,
+  changed: string,
+  pageAnchor: string,
+  historyCase?: string,
+): HTMLElement[] {
   const m = machineOf(s);
   const q = view.q.toLowerCase();
   const cases = s.cases.filter(
@@ -988,7 +1007,6 @@ function views(s: Summary, changed: string, pageAnchor: string): HTMLElement[] {
   if (scopeChanged) sections.push(buildSummary());
   sections.push(comparison);
   if (scopeChanged || changed === "decoders") {
-    const historyCase = document.querySelector<HTMLSelectElement>("#f-history-case")?.value;
     sections.push(
       historyView(
         s,
@@ -1028,7 +1046,7 @@ function streamComparison(
   const speedup = view.metric === "speedup";
   const metric = metrics.find(([key]) => key === view.metric)![1];
   const decoder = (id: string) => s.implementations.find((i) => i.id === id)!;
-  const name = (id: string) => decoder(id).name || id;
+  const name = (id: string) => decoderName(s, decoder(id));
   const baseline = view.baseline;
   const columns: ComparisonColumn[] = scaling
     ? m.threads.map((threads) => ({
@@ -1041,7 +1059,7 @@ function streamComparison(
         .filter((i) => !speedup || i.id !== baseline)
         .map((i) => ({
           key: i.id === "stream" || i.id.startsWith("decoder:") ? `decoder:${i.id}` : i.id,
-          name: i.name || i.id,
+          name: decoderName(s, i),
           impl: i.id,
           threads: view.threads,
         }));
@@ -1281,6 +1299,15 @@ function streamComparison(
           },
           text,
         );
+      const streamHead = header("Stream", "stream");
+      if (view.stream)
+        streamHead.append(
+          h(
+            "small",
+            { class: "open-stream-label", "aria-hidden": "true" },
+            `Open · ${sorted[selected].name}`,
+          ),
+        );
       const tbody = h("tbody");
       for (const c of sorted.slice(start, end)) {
         const open = view.stream === c.id;
@@ -1334,12 +1361,7 @@ function streamComparison(
             h(
               "thead",
               null,
-              h(
-                "tr",
-                null,
-                header("Stream", "stream"),
-                ...columns.map((col) => header(columnLabel(col), col.key)),
-              ),
+              h("tr", null, streamHead, ...columns.map((col) => header(columnLabel(col), col.key))),
             ),
             tbody,
           ),
