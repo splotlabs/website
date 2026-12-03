@@ -19,6 +19,6 @@
   <circle cx="940" cy="385" r="360" fill="url(#glowB)"/>
   <circle cx="660" cy="630" r="320" fill="url(#glowC)"/>
   <text x="600" y="323" text-anchor="middle" font-size="184" font-weight="700" letter-spacing="-8" fill="url(#word)">splot</text>
-  <text x="600" y="401" text-anchor="middle" font-size="40" font-weight="600" letter-spacing="-0.5" fill="#f5f5f7">AV2. Encode it. Decode it. Trust it.</text>
-  <text x="600" y="453" text-anchor="middle" font-size="22" font-weight="400" letter-spacing="0.2" fill="#a1a1aa">The next-generation video codec, in safe Rust.</text>
+  <text x="600" y="401" text-anchor="middle" font-size="40" font-weight="600" letter-spacing="-0.5" fill="#f5f5f7">Splot Studio and the AV2 toolkit</text>
+  <text x="600" y="453" text-anchor="middle" font-size="22" font-weight="400" letter-spacing="0.2" fill="#a1a1aa">Encode, analyze, validate, and compare AV2 video.</text>
 </svg>

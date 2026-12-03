@@ -13,8 +13,8 @@ test("home page loads without errors and with the expected head", async ({ page 
 
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
-  await expect(page.locator("h1")).toHaveText("AV2. Encode it. Decode it. Trust it.");
-  await expect(page.locator(".wordmark")).toHaveText("splot");
+  await expect(page.locator("h1")).toHaveText("Encode, analyze, validate, and compare AV2 video.");
+  await expect(page.locator(".studio-identity")).toContainText("Splot Studio");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
     "https://splotlabs.io/",
@@ -88,11 +88,44 @@ test("the compact menu opens, navigates and closes", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".bar-links")).toBeHidden();
   await page.locator(".menu summary").click();
-  await page.locator(".menu").getByRole("link", { name: "Install" }).click();
-  await expect(page).toHaveURL(/#install$/);
+  await page.locator(".menu").getByRole("link", { name: "AV2 toolkit" }).click();
+  await expect(page).toHaveURL(/#toolkit$/);
   await expect(page.locator(".menu")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#install")).toBeInViewport();
+  await expect(page.locator("#toolkit-h")).toBeInViewport();
 });
+
+test("keyboard users can dismiss or tab out of the compact menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const menu = page.locator(".menu");
+  const toggle = menu.locator("summary");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(menu.getByRole("link", { name: "Studio", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(menu).not.toHaveAttribute("open", "");
+  await page.keyboard.press("Enter");
+  await menu.getByRole("link", { name: "Benchmarks" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).not.toHaveAttribute("open", "");
+});
+
+for (const width of [320, 390, 1440]) {
+  test(`Studio and toolkit actions fit the first screen at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await page.goto("/");
+    const hero = page.getByRole("region", { name: studio.headline });
+    for (const element of [
+      hero.getByRole("heading"),
+      hero.getByRole("link", { name: "Get Splot Studio" }),
+      hero.getByRole("link", { name: "Explore the AV2 toolkit" }),
+    ]) {
+      await expect(element).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
 
 test("keyboard: the skip link is the first stop and is visible", async ({ page }) => {
   await page.goto("/");
@@ -121,6 +154,30 @@ test("the page is usable without JavaScript", async ({ browser }) => {
   await expect(page.getByRole("link", { name: "Install from source" })).toBeVisible();
   await expect(page.locator("button[data-copy]").first()).toBeHidden();
   await context.close();
+});
+
+test("the four Studio steps and captures work without JavaScript", async ({ browser }) => {
+  const page = await browser.newPage({
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  await page.goto("/");
+  const tour = page.getByRole("region", { name: "Follow one clip through Studio." });
+  await expect(tour.getByRole("heading", { level: 3 })).toHaveText([
+    "Encode the source.",
+    "Analyze a frame.",
+    "Validate the stream.",
+    "Compare the pictures.",
+  ]);
+  const images = tour.getByRole("img");
+  expect(await images.first().getAttribute("src")).toBe("/studio/encode.webp");
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  await page.close();
 });
 
 test("toolkit download links work at 320px without JavaScript", async ({ browser }) => {
@@ -153,15 +210,15 @@ test("toolkit download links work at 320px without JavaScript", async ({ browser
   });
   const page = await context.newPage();
   await page.goto("/");
-  await page.getByRole("link", { name: "Download the toolkit", exact: true }).click();
+  await page.getByRole("link", { name: "Explore the AV2 toolkit", exact: true }).click();
   await expect(page).toHaveURL(/#toolkit$/);
-  const section = page.getByRole("region", { name: "Download the splot toolkit" });
+  const section = page.getByRole("region", { name: "Splot AV2 toolkit" });
   await expect(
     section.getByText("Each archive contains the splot command-line tool and the C SDK."),
   ).toBeVisible();
   const allReleases = section.getByRole("link", { name: "All toolkit releases" });
   await expect(allReleases).toHaveAttribute("href", releases);
-  await expect(section.getByRole("link")).toHaveCount(downloads.length + 1);
+  await expect(section.getByRole("link")).toHaveCount(downloads.length + 2);
   await allReleases.focus();
   for (const download of [...downloads].reverse()) {
     const link = page.getByRole("link", { name: download.label, exact: true });
@@ -206,8 +263,10 @@ test("Studio downloads use the stable aliases and work at 320px without JavaScri
   });
   const page = await context.newPage();
   await page.goto("/");
-  const section = page.getByRole("region", { name: "Splot Studio" });
-  const fallback = section.getByRole("link", { name: "All releases" });
+  await page.getByRole("link", { name: "Get Splot Studio", exact: true }).click();
+  await expect(page).toHaveURL(/#studio$/);
+  const section = page.getByRole("region", { name: "Get Splot Studio" });
+  const fallback = section.getByRole("link", { name: "All Studio releases" });
   await expect(fallback).toBeVisible();
   await expect(fallback).toHaveAttribute("href", releases);
 
@@ -228,8 +287,7 @@ test("Studio downloads use the stable aliases and work at 320px without JavaScri
   } else {
     await expect(section.getByText("Stable installers are not available yet.")).toBeVisible();
     await expect(section.getByRole("link")).toHaveCount(1);
-    await page.getByRole("link", { name: "All toolkit releases", exact: true }).focus();
-    await page.keyboard.press("Tab");
+    await fallback.focus();
     await expect(fallback).toBeFocused();
   }
   await expect(page.locator("#install code").first()).toBeVisible();

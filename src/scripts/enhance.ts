@@ -23,3 +23,16 @@ document.addEventListener("click", async (event) => {
   // Close the compact menu after a link is selected.
   target.closest(".menu a")?.closest("details")?.removeAttribute("open");
 });
+
+const menu = document.querySelector<HTMLDetailsElement>(".menu");
+menu?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && menu.open) {
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  }
+});
+menu?.addEventListener("focusout", (event) => {
+  if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) {
+    menu.open = false;
+  }
+});

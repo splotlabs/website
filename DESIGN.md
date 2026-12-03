@@ -1,7 +1,6 @@
 # Design
 
-The website is the splot README identity, expanded into a product page. The owner approved this
-direction on 2026-11-20.
+The homepage introduces Splot Studio and the splot AV2 toolkit. Its dark palette and wordmark come from the splot README.
 
 ## Principles
 
@@ -32,17 +31,20 @@ direction on 2026-11-20.
 
 System font stack from the SVG. Monospace stack for commands.
 
-| Element  | Size                                    | Weight |
-| -------- | --------------------------------------- | ------ |
-| Wordmark | 88–200 px, letter-spacing −0.043em      | 700    |
-| `h1`     | 28–48 px                                | 600    |
-| `h2`     | 30–52 px. The second sentence is muted. | 600    |
-| `h3`     | 22–28 px                                | 600    |
-| Body     | 17 px, line-height 1.55                 | 400    |
-| Commands | 14–15 px monospace                      | 400    |
+| Element             | Size                                    | Weight |
+| ------------------- | --------------------------------------- | ------ |
+| Navigation wordmark | 22 px                                   | 700    |
+| Studio headline     | 34–86 px                                | 600    |
+| Other page `h1`     | 28–48 px                                | 600    |
+| `h2`                | 30–52 px. The second sentence is muted. | 600    |
+| `h3`                | 22–28 px                                | 600    |
+| Body                | 17 px, line-height 1.55                 | 400    |
+| Commands            | 14–15 px monospace                      | 400    |
 
 ## Layout
 
+- The first screen names all four Studio tasks and links to the installers and toolkit.
+- The walkthrough follows one clip through Encode, Analyze, Validate and Compare. The Analyze capture has the most space.
 - Content width 68rem. Command panels 50rem. The gutter is 16–32 px.
 - Sections have vertical padding of 48–96 px. Sections do not have a forced height.
 - The capability grid has two columns. It has one column below 736 px.

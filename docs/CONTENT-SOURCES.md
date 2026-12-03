@@ -77,6 +77,32 @@ releases for release details and checksums.
 The [public delivery job](https://github.com/splotlabs/splot-studio/actions/runs/47058257957)
 verified the immutable v0.1.0 release and its public installers before website activation.
 
+### Studio walkthrough
+
+The homepage copy follows the **Encode**, **Analyze**, **Compare**, and **Experiment**
+sections of the Studio README at the revision above. Validation runs inside Analyze.
+The README also documents the persistent Jobs queue and batch encoding.
+
+**Checked with the release.** The images in `public/studio/` are crops of the macOS
+arm64 Studio v0.1.0 application. The executable reported commit
+`108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7`. The source clip, _Dusk Ridges_,
+is an original procedural animation made for this page. Its 36 frames show a sun and five
+moving mountain ridges at 640 × 360 and 18 frames per second. It contains no third-party media.
+
+Studio encoded the clip at High quality and Balanced priority. The two Encode captures show
+the controls before conversion and the live preview at frame 9. Analyze shows the first
+decoded frame and its timeline selection. The detail capture shows partition boundaries.
+The byte view shows the sequence header length prefix at file offset 46.
+The Findings view reported zero errors, warnings, and informational findings across
+90 OBUs in the completed checks. This result covers the syntax and stream checks
+that Studio ran. Compare with Source showed the first aligned pair at a 50% wipe.
+The website crops the captures and converts them to WebP for display.
+
+| Media             | SHA-256                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| Source MP4        | `7a731cee4eab269204aa2da39208a30d9a022c511b58f90461fc02d61494e932` |
+| Studio IVF output | `0c8c762aeb52b87bc3a18fa76be5a4f8acf3ddbb4db45a9985942a2c08a3dd7f` |
+
 ## Benchmarks page
 
 The benchmarks page (`src/pages/benchmarks.astro`) shows numbers only from a published dataset,
