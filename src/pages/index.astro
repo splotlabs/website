@@ -2,7 +2,8 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Command from "../components/Command.astro";
 import CommandPanel from "../components/CommandPanel.astro";
-import { cApi, encodeOptions, install, links, repo, studio, workflow } from "../data/site";
+import DownloadCards from "../components/DownloadCards.astro";
+import { cApi, encodeOptions, install, links, repo, studio, toolkit, workflow } from "../data/site";
 
 const description =
   "splot is an encoder, a decoder and a validator for AV2, the next-generation video codec. One binary, written in safe Rust. Pre-alpha and source-available.";
@@ -20,7 +21,10 @@ const description =
       Rust. Built from the spec.
     </p>
     <p class="actions">
-      <a class="btn" href="#install">
+      <a class="btn" href="#toolkit">
+        Download the toolkit
+      </a>
+      <a class="btn btn-quiet" href="#install">
         Install from source
       </a>
       <a class="btn btn-quiet" href={repo}>
@@ -29,21 +33,22 @@ const description =
     </p>
   </section>
 
+  <section class="section" id="toolkit" aria-labelledby="toolkit-h">
+    <h2 id="toolkit-h">Download the splot toolkit</h2>
+    <p class="intro">Each archive contains the splot command-line tool and the C SDK.</p>
+    <DownloadCards downloads={toolkit.downloads} />
+    <p class="after">
+      <a class="btn btn-quiet" href={toolkit.releases}>
+        All toolkit releases
+      </a>
+    </p>
+  </section>
+
   <section class="section" id="studio" aria-labelledby="studio-h">
     <h2 id="studio-h">Splot Studio</h2>
     <p class="intro">A desktop application for encoding video to AV2.</p>
     {studio.downloadsPublished ? (
-      <div class="grid studio-downloads">
-        {studio.downloads.map(({ platform, requirements, label, url }) => (
-          <article class="card">
-            <h3>{platform}</h3>
-            <p>{requirements}</p>
-            <a class="btn btn-quiet" href={url}>
-              {label}
-            </a>
-          </article>
-        ))}
-      </div>
+      <DownloadCards downloads={studio.downloads} />
     ) : (
       <p class="after">Stable installers are not available yet.</p>
     )}

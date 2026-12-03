@@ -1,0 +1,19 @@
+---
+interface Props {
+  downloads: { platform: string; requirements: string; label: string; url: string }[];
+}
+
+const { downloads } = Astro.props;
+---
+
+<div class="grid download-cards">
+  {downloads.map(({ platform, requirements, label, url }) => (
+    <article class="card">
+      <h3>{platform}</h3>
+      <p>{requirements}</p>
+      <a class="btn btn-quiet" href={url}>
+        {label}
+      </a>
+    </article>
+  ))}
+</div>

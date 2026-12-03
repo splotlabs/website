@@ -2,7 +2,7 @@
 
 Toolkit claims and commands on the website come from the product repository
 [splotlabs/splot](https://github.com/splotlabs/splot) at commit
-`34d2af7046ef7b4a8c00112684b73da94079518b` (2026-12-03).
+`5ea5d95deb492aa632a39aecb81ce6be2b6c3f9c` (2026-12-03).
 
 The website does not fetch upstream content at build time. At runtime, only the benchmarks page
 fetches content: the published datasets in the `published/` directory of
@@ -32,9 +32,30 @@ Status values:
 | Validate text, `--json`, `splot explain …`, stable exit codes                                                                                 | `README.md`, "Validate. With proof."                        | Documented                                                      |
 | C declarations and layouts may change in pre-1.0 minor releases, zero-copy views, Rust crates, C calls, `cargo build --release -p splot-capi` | `README.md`, "Embed. In a few lines."                       | Documented                                                      |
 | Install commands, rustup, the CPU requirements note                                                                                           | `README.md`, "Install. From source."                        | Documented                                                      |
+| Toolkit archive aliases, contents and CPU requirements                                                                                        | `README.md`; `docs/README.md`                               | Documented                                                      |
 | "The project reports that the encoder, decoder and validator work end to end…"                                                                | `README.md`, "Where it stands."                             | Documented. The website states it as a report from the project. |
 | "Uses outside its permissions, including typical commercial deployments, require a separate agreement…"                                       | `LICENSE.md`, license body; `README.md`, "License."         | Documented. README wording as revised in splot PR 1791          |
 | `public/favicon.svg`, `src/brand/og.svg`, `public/og.png`                                                                                     | Adapted from `docs/assets/hero.svg`                         | Checked against the SVG markup                                  |
+
+## Toolkit downloads
+
+The upstream README describes archive contents and CPU requirements under “Install. From source.”
+“Release Splot” in the developer guide defines the exact archive aliases.
+The toolkit links use GitHub's `releases/latest/download/` paths for Windows x86_64 (MSVC),
+macOS on Apple silicon and Linux x86_64 (GNU). Each archive contains the splot command-line tool
+and the C SDK. The Windows and Linux builds require x86-64-v3 processors.
+The “All toolkit releases” link gives readers access to the release notes and checksums.
+
+The [Splot v0.2.0 release](https://github.com/splotlabs/splot/releases/tag/v0.2.0) uses the source
+commit above. The [release workflow](https://github.com/splotlabs/splot/actions/runs/47085880208)
+tested the CLI and both C link modes from each archive. The packaged build metadata records the
+test systems as Windows Server 2022 x64, macOS 15.8.2 on Apple silicon, and Ubuntu 24.04.5 LTS with
+glibc 2.39.
+
+The [public verification job](https://github.com/splotlabs/splot/actions/runs/47085880208/job/144199962708)
+checked the stable release. Anonymous requests for all three archive aliases and their SHA-256
+files resolved to v0.2.0. The archive checksums matched the SHA-256 files, and the archive metadata
+matched the source commit.
 
 ## Splot Studio
 

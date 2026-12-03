@@ -14,6 +14,33 @@ export const links = {
   rustup: "https://rustup.rs",
 };
 
+const toolkitReleases = `${repo}/releases`;
+
+export const toolkit = {
+  releases: toolkitReleases,
+  downloads: [
+    {
+      platform: "Windows x86_64 (MSVC)",
+      requirements: "Requires an x86-64-v3 processor.",
+      label: "Download Windows archive (.zip)",
+      url: `${toolkitReleases}/latest/download/splot-x86_64-pc-windows-msvc.zip`,
+    },
+    {
+      platform: "macOS Apple silicon",
+      requirements: "Requires an Apple silicon processor.",
+      label: "Download macOS archive (.tar.gz)",
+      url: `${toolkitReleases}/latest/download/splot-aarch64-apple-darwin.tar.gz`,
+    },
+    {
+      platform: "Linux x86_64 (GNU)",
+      requirements:
+        "Requires an x86-64-v3 processor. Native tests used Ubuntu 24.04 with glibc 2.39.",
+      label: "Download Linux archive (.tar.gz)",
+      url: `${toolkitReleases}/latest/download/splot-x86_64-unknown-linux-gnu.tar.gz`,
+    },
+  ],
+};
+
 const studioReleases = "https://github.com/splotlabs/splot-studio/releases";
 
 export const studio = {
