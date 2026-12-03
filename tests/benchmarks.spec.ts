@@ -86,6 +86,14 @@ async function promoteDs1(page: Page) {
   await serveSummary(page, (s) => (s.origin = "official"));
 }
 
+/** Open the saved URL from a fresh document, including links with a fragment. */
+async function reopenLink(page: Page) {
+  const url = page.url();
+  await page.goto("about:blank");
+  const response = await page.goto(url);
+  expect(response?.status()).toBe(200);
+}
+
 function watchProblems(page: Page) {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
@@ -263,7 +271,7 @@ test("loaded view: filters and URL state", async ({ page }) => {
   expect(query).toMatchObject({ dataset: DS1, machine: X86, depth: "10", threads: "4", q: "720" });
 
   // The same link reproduces the view.
-  await page.goto(page.url());
+  await reopenLink(page);
   await expect(page.locator("#f-machine")).toHaveValue(X86);
   await expect(page.locator("#f-depth input:checked")).toHaveValue("10");
   await expect(page.locator("#f-threads input:checked")).toHaveValue("4");
@@ -347,7 +355,7 @@ test("the summary comes first, from the aggregates of the dataset; the views sta
   await expect(view.locator(".chart svg")).toBeVisible();
   const opened = () => new URL(page.url()).searchParams.get("open");
   await expect.poll(opened).toBe("throughput");
-  await page.goto(page.url());
+  await reopenLink(page);
   await expect(page.locator("#view-throughput")).toHaveAttribute("open", "");
   await expect(page.locator("#view-speedup")).not.toHaveAttribute("open", "");
   await page.locator("#view-throughput summary").click();
