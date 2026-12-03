@@ -1,5 +1,4 @@
-// The benchmarks page: loads the published data and draws a summary, then the views that the
-// reader opens.
+// The benchmarks page loads published data for the summary, stream comparison and provenance.
 // Every string from the data is set as text. Links from the data must be https.
 import { benchmarks } from "../data/site";
 import {
@@ -32,11 +31,19 @@ interface View {
   q: string;
   res: string;
   scale: string;
-  /** The views that are open. */
-  open: string[];
+  metric: string;
+  sort: string;
+  dir: string;
+  page: number;
+  stream: string;
 }
-/** The views that start closed. The link of the page keeps the open ones. */
-const folds = ["throughput", "speedup", "scaling"];
+const metrics: Opt[] = [
+  ["throughput", "Throughput"],
+  ["speedup", "Speedup"],
+  ["scaling", "Thread scaling"],
+];
+const metricsOf = (m: Machine) =>
+  metrics.filter(([id]) => id !== "scaling" || m.threads.length > 1);
 
 const statusEl = document.getElementById("bench-status");
 const app = document.getElementById("bench-app");
@@ -239,12 +246,16 @@ function sanitize(s: Summary, p: URLSearchParams): View {
     q: (p.get("q") ?? "").slice(0, 100),
     res: pick(p.get("res"), resolutions, ""),
     scale: pick(p.get("scale"), impls, decoders[0] ?? impls[0]),
-    open: openOf(p),
+    metric:
+      [p.get("metric"), ...(p.get("open") ?? "").split(",")].find((id) =>
+        metricsOf(m).some(([key]) => key === id),
+      ) ?? "throughput",
+    sort: p.get("sort") || "stream",
+    dir: p.get("dir") === "desc" ? "desc" : "asc",
+    page: Math.max(1, Math.trunc(Number(p.get("page"))) || 1),
+    stream: p.get("stream") ?? "",
   };
 }
-
-const openOf = (p: URLSearchParams) =>
-  folds.filter((f) => (p.get("open") ?? "").split(",").includes(f));
 
 function resolutionsOf(s: Summary, depth: number): string[] {
   const set = s.cases.filter((c) => c.bit_depth === depth).map((c) => `${c.width}x${c.height}`);
@@ -262,13 +273,18 @@ function toParams(v: View): URLSearchParams {
     q: v.q,
     res: v.res,
     scale: v.scale,
-    open: v.open.join(","),
+    metric: v.metric,
+    sort: v.sort,
+    dir: v.dir,
+    page: String(v.page),
+    ...(v.stream ? { stream: v.stream } : {}),
   });
 }
 
 function writeUrl() {
   const url = new URL(location.href);
   url.search = toParams(view).toString();
+  if (url.hash === "#stream-detail" && !view.stream) url.hash = "view-comparison";
   history.replaceState(null, "", url);
 }
 
@@ -289,6 +305,11 @@ async function start() {
     return;
   }
   const params = new URLSearchParams(location.search);
+  const legacy = metrics.find(([key]) => location.hash === `#view-${key}`);
+  if (legacy) {
+    params.set("open", [legacy[0], params.get("open")].filter(Boolean).join(","));
+    history.replaceState(null, "", `${location.pathname}${location.search}#view-comparison`);
+  }
   const wanted = params.get("dataset");
   const known = index.datasets.some((d) => d.dataset_id === wanted);
   // Without a promoted dataset: the newest complete dataset, else the newest dataset.
@@ -315,12 +336,18 @@ async function start() {
   }).observe(app);
   app.hidden = false;
   await selectDataset(id, params, note);
+  // Shared links target elements that exist only after the dataset has loaded.
+  const target = document.getElementById(location.hash.slice(1));
+  if (target && app.contains(target)) {
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target.scrollIntoView();
+  }
 }
 
 async function selectDataset(id: string, params: URLSearchParams, note = "") {
   entry = index.datasets.find((d) => d.dataset_id === id)!;
   current = null;
-  view = { ...view, dataset: id, open: openOf(params) };
+  view = { ...view, dataset: id };
   render(note);
   state("loading", "Loading the dataset…");
   let s: Summary;
@@ -340,7 +367,6 @@ async function selectDataset(id: string, params: URLSearchParams, note = "") {
   guarded(() => {
     current = s;
     view = sanitize(s, params);
-    writeUrl();
     state("loaded", "");
     render(note);
   });
@@ -368,9 +394,13 @@ function openTarget(event: Event) {
 // ---------- Rendering ----------
 
 /** Draws the forms and the results. Use update() when the form options stay the same. */
+const selectedHistoryCase = () =>
+  document.querySelector<HTMLSelectElement>("#f-history-case")?.value;
+
 function render(note = "") {
   if (!app) return;
   const focused = document.activeElement?.getAttribute("name");
+  const historyCase = selectedHistoryCase();
   body = current
     ? { summary: h("div", { class: "bench-body" }), detail: h("div", { class: "bench-body" }) }
     : null;
@@ -382,23 +412,24 @@ function render(note = "") {
     current ? explore(current) : "",
     body?.detail ?? "",
   );
+  update("scope", "", historyCase);
   if (focused) {
     const again = `[name="${CSS.escape(focused)}"]`;
     (
       app.querySelector<HTMLElement>(`${again}:checked`) ?? app.querySelector<HTMLElement>(again)
-    )?.focus();
+    )?.focus({ preventScroll: true });
   }
-  update();
 }
 
 /** Draws the results for the current view. Open details stay open. */
-function update() {
+function update(changed: string, pageAnchor = "", historyCase = selectedHistoryCase()) {
   if (!app || !body || !current) return;
   const open = [...app.querySelectorAll("details[open]")].map((d) => d.id);
-  charts.clear();
-  const v = views(current);
-  body.summary.replaceChildren(v.summary);
-  body.detail.replaceChildren(...v.detail);
+  for (const section of views(current, changed, pageAnchor, historyCase)) {
+    const old = document.getElementById(section.id);
+    if (old) old.replaceWith(section);
+    else (section.id === "view-summary" ? body.summary : body.detail).append(section);
+  }
   for (const id of open) document.getElementById(id)?.setAttribute("open", "");
   redraw();
 }
@@ -477,11 +508,16 @@ function scopeForm(s: Summary | null): HTMLFormElement {
 /** The filters of the views that show each stream. */
 function explore(s: Summary): HTMLElement {
   const m = machineOf(s);
-  const impls = s.implementations.map((i): Opt => [i.id, implLabel(i)]);
   const f = h(
     "form",
-    { class: "filters", "aria-label": "Benchmark filters" },
-    field("baseline", "Baseline decoder", impls, view.baseline),
+    { class: "filters comparison-filters", "aria-label": "Benchmark filters" },
+    choice("metric", "Metric", metricsOf(m), view.metric),
+    h(
+      "div",
+      { class: "field" },
+      h("label", { for: "f-q" }, "Search streams"),
+      h("input", { id: "f-q", name: "q", type: "search", value: view.q, autocomplete: "off" }),
+    ),
     field(
       "res",
       "Resolution",
@@ -491,37 +527,48 @@ function explore(s: Summary): HTMLElement {
       ],
       view.res,
     ),
-    h(
-      "div",
-      { class: "field" },
-      h("label", { for: "f-q" }, "Stream name"),
-      h("input", { id: "f-q", name: "q", type: "search", value: view.q, autocomplete: "off" }),
-    ),
-    m.threads.length > 1 ? field("scale", "Decoder for thread scaling", impls, view.scale) : "",
-    h(
-      "fieldset",
-      { class: "field checks" },
-      h("legend", null, "Decoders"),
-      ...s.implementations.map((i) =>
-        h(
-          "label",
-          null,
-          h("input", {
-            type: "checkbox",
-            name: "decoders",
-            value: i.id,
-            checked: view.decoders.includes(i.id),
-          }),
-          implLabel(i),
-        ),
+    h("div", { id: "decoder-fields" }, ...decoderFields(s)),
+  );
+  const sec = section("explore", "Compare streams", []);
+  sec.append(listen(f));
+  return sec;
+}
+
+function decoderName(s: Summary, i: Implementation) {
+  const name = i.name || i.id;
+  if (!s.implementations.some((other) => other !== i && (other.name || other.id) === name))
+    return name;
+  const full = implLabel(i);
+  return s.implementations.some((other) => other !== i && implLabel(other) === full)
+    ? `${full} · ${i.id}`
+    : full;
+}
+
+function decoderFields(s: Summary): HTMLElement[] {
+  const options = s.implementations.map((i): Opt => [i.id, decoderName(s, i)]);
+  if (view.metric === "scaling") return [field("scale", "Decoder", options, view.scale)];
+  const decoders = h(
+    "fieldset",
+    { class: "field checks" },
+    h("legend", null, view.metric === "speedup" ? "Compare with" : "Decoders"),
+    ...s.implementations.map((i) =>
+      h(
+        "label",
+        { title: implLabel(i), hidden: view.metric === "speedup" && i.id === view.baseline },
+        h("input", {
+          type: "checkbox",
+          name: "decoders",
+          value: i.id,
+          checked: view.decoders.includes(i.id),
+          "aria-label": implLabel(i),
+        }),
+        decoderName(s, i),
       ),
     ),
   );
-  const sec = section("explore", "Every result.", [
-    "Open a view to see the numbers of each stream. These filters apply to the views below.",
-  ]);
-  sec.append(listen(f));
-  return sec;
+  return view.metric === "speedup"
+    ? [field("baseline", "Baseline decoder", options, view.baseline), decoders]
+    : [decoders];
 }
 
 function listen(f: HTMLFormElement): HTMLFormElement {
@@ -545,26 +592,37 @@ function onInput(e: Event) {
   for (const f of app.querySelectorAll("form")) {
     for (const [k, v] of new FormData(f)) data.append(k, v);
   }
-  const p = new URLSearchParams({ open: view.open.join(",") });
-  for (const k of ["machine", "depth", "threads", "baseline", "res", "q", "scale"]) {
+  const p = current ? toParams(view) : new URLSearchParams();
+  for (const k of ["machine", "depth", "threads", "baseline", "res", "q", "scale", "metric"]) {
     const v = data.get(k);
     if (typeof v === "string") p.set(k, v);
   }
-  p.set("decoders", data.getAll("decoders").join(","));
+  if (app.querySelector('[name="decoders"]')) p.set("decoders", data.getAll("decoders").join(","));
+  if (name !== "metric") p.set("page", "1");
   if (name === "dataset") {
     const id = String(data.get("dataset"));
     p.set("dataset", id);
-    void selectDataset(id, current ? toParams({ ...view, dataset: id }) : p);
+    void selectDataset(id, p);
     return;
   }
   const s = current;
   if (!s) return;
   guarded(() => {
     view = sanitize(s, p);
-    writeUrl();
     // Machine and bit depth change the options of other fields.
-    if (name === "machine" || name === "depth") render();
-    else update();
+    if (name === "metric") {
+      const first = app?.querySelector<HTMLElement>(".stream-row");
+      document.getElementById("decoder-fields")?.replaceChildren(...decoderFields(s));
+      update(name, first?.dataset.stream);
+    } else if (name === "machine" || name === "depth") render();
+    else {
+      if (name === "baseline") {
+        for (const input of document.querySelectorAll<HTMLInputElement>(".checks input")) {
+          input.parentElement!.hidden = input.value === view.baseline;
+        }
+      }
+      update(name);
+    }
   });
 }
 
@@ -627,7 +685,12 @@ function meta(s: Summary): HTMLElement {
 
 // ---------- Views ----------
 
-function views(s: Summary): { summary: HTMLElement; detail: HTMLElement[] } {
+function views(
+  s: Summary,
+  changed: string,
+  pageAnchor: string,
+  historyCase?: string,
+): HTMLElement[] {
   const m = machineOf(s);
   const q = view.q.toLowerCase();
   const cases = s.cases.filter(
@@ -638,11 +701,6 @@ function views(s: Summary): { summary: HTMLElement; detail: HTMLElement[] } {
   );
   const impls = s.implementations.filter((i) => view.decoders.includes(i.id));
   const keys = s.implementations.map((i) => i.id);
-  // Six decoders have distinct bar styles. Beyond six the styles repeat; the names identify them.
-  const repeats =
-    keys.length > 6
-      ? " Bar styles repeat after six decoders. The name beside each bar identifies the decoder."
-      : "";
   const cell = (caseId: string, impl: string, threads = view.threads) =>
     cellOf(s, m.machine_id, caseId, threads, impl);
   const buildIndex = (b: Build | undefined) => (b ? s.builds.indexOf(b) : -1);
@@ -655,11 +713,6 @@ function views(s: Summary): { summary: HTMLElement; detail: HTMLElement[] } {
     return i < 0 ? h("span", null, label(impl)) : h("a", { href: `#build-${i}` }, label(impl));
   };
   const scope = `${machineLabel(m)}, ${threadText(view.threads)}, ${view.depth}-bit streams`;
-  const empty = !cases.length
-    ? "No stream matches the filters."
-    : !impls.length
-      ? "Select at least one decoder."
-      : "";
   const aggregate = (impl: string, baseline: string, threads: number, depth: number) =>
     s.aggregates.find(
       (x) =>
@@ -678,476 +731,663 @@ function views(s: Summary): { summary: HTMLElement; detail: HTMLElement[] } {
   const ratioOf = (caseId: string, impl: string, baseline: string) =>
     ratios.get(`${caseId}|${impl}|${baseline}`);
   /** Why a stream has no ratio for a pair of decoders. */
-  const why = (caseId: string, impl: string, baseline: string) =>
-    [impl, baseline]
-      .map((d) => [d, cell(caseId, d)?.status] as const)
-      .filter(([, st]) => st !== "ok")
-      .map(([d, st]) => `${label(d)}: ${st ? statusText[st] : "no result"}`)
-      .join(", ") || "no ratio in the dataset";
+  const why = (caseId: string, impl: string, baseline: string) => {
+    const excluded =
+      aggregate(impl, baseline, view.threads, view.depth)?.excluded.filter(
+        (x) => x.case_id === caseId,
+      ) ?? [];
+    if (excluded.length)
+      return excluded.map((x) => `${label(x.implementation)}: ${statusText[x.status]}`).join(", ");
+    return (
+      [impl, baseline]
+        .map((d) => [d, cell(caseId, d)?.status] as const)
+        .filter(([, st]) => st !== "ok")
+        .map(([d, st]) => `${label(d)}: ${st ? statusText[st] : "no result"}`)
+        .join(", ") || "no ratio in the dataset"
+    );
+  };
 
-  /** One row for each stream, one column for each decoder: the ratio of a pair, or why not. */
-  const ratioTable = (
-    caption: string,
-    rows: Case[],
-    cols: Implementation[],
-    pair: (col: string) => [impl: string, baseline: string],
-  ) =>
-    h(
-      "table",
-      null,
-      h("caption", null, caption),
-      thead(["Stream", ...cols.map((i) => implLink(i.id))]),
+  function buildSummary() {
+    /** One row for each stream, one column for each decoder: the ratio of a pair, or why not. */
+    const ratioTable = (
+      caption: string,
+      rows: Case[],
+      cols: Implementation[],
+      pair: (col: string) => [impl: string, baseline: string],
+    ) =>
       h(
-        "tbody",
+        "table",
         null,
-        ...rows.map((c) =>
-          h(
-            "tr",
-            null,
-            h("th", { scope: "row" }, c.name),
-            ...cols.map((i) => {
-              const [impl, baseline] = pair(i.id);
-              const v = ratioOf(c.id, impl, baseline);
-              return h(
-                "td",
-                { class: "num" },
-                v === undefined
-                  ? h("span", { class: "st" }, `Not comparable: ${why(c.id, impl, baseline)}`)
-                  : ratio(v),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-
-  // Summary: the lead decoder against each other decoder. Every number is an aggregate or a
-  // speedup of the dataset; the page only compares them with 1.
-  const lead = s.implementations.find((i) => i.id === benchmarks.lead) ?? s.implementations[0];
-  const rivals = s.implementations.filter((i) => i.id !== lead.id);
-  const short = (i: Implementation) => i.name || i.id;
-  const depthCases = s.cases.filter((c) => c.bit_depth === view.depth);
-  // The headline says "faster" only when, for each pair, every stream of the bit depth matched
-  // and the geometric mean, as the page prints it, is above 1.
-  const ahead =
-    rivals.length > 0 &&
-    rivals.every((r) => {
-      const a = aggregate(lead.id, r.id, view.threads, view.depth);
-      return (
-        a !== undefined &&
-        a.geomean_ratio !== null &&
-        a.n_matched === a.n_expected &&
-        Number(a.geomean_ratio.toFixed(2)) > 1
-      );
-    });
-  const rivalNames = names.format(rivals.map(short));
-  const summary = h(
-    "section",
-    { class: "summary", id: "view-summary", "aria-labelledby": "view-summary-h" },
-    h(
-      "h3",
-      { id: "view-summary-h" },
-      !rivals.length
-        ? `${short(lead)}.`
-        : ahead
-          ? `${short(lead)} is faster than ${rivalNames}.`
-          : `${short(lead)} against ${rivalNames}.`,
-    ),
-  );
-  if (!rivals.length) {
-    summary.append(
-      h("p", { class: "note" }, "This dataset has one decoder, so it has no comparison."),
-    );
-  } else {
-    summary.append(
-      h(
-        "p",
-        { class: "note" },
-        `Geometric mean of the throughput ratio over the ${view.depth}-bit streams that both decoders decoded correctly. ${cpuText(m)}, ${threadText(view.threads)}.`,
-      ),
-    );
-    const tiles = h("div", { class: "tiles" });
-    for (const r of rivals) {
-      const a = aggregate(lead.id, r.id, view.threads, view.depth);
-      const tile = h(
-        "article",
-        { class: "tile" },
-        h("p", { class: "eyebrow" }, `${short(lead)} vs ${short(r)}`),
-      );
-      if (!a) {
-        tile.append(h("p", { class: "st" }, "The dataset has no aggregate for this pair."));
-      } else if (a.geomean_ratio === null) {
-        tile.append(h("p", { class: "st" }, "No stream matched, so there is no geometric mean."));
-      } else {
-        tile.append(
-          h("p", { class: "big" }, ratio(a.geomean_ratio)),
-          h("p", { class: "claim" }, `the speed of ${short(r)}`),
-        );
-      }
-      if (a) {
-        tile.append(
-          h(
-            "p",
-            { class: "note" },
-            `${a.n_matched} of ${a.n_expected} ${view.depth}-bit streams matched.`,
-            a.excluded.length
-              ? h("a", { href: "#summary-streams" }, " See the streams without a ratio.")
-              : null,
-          ),
-        );
-      }
-      for (const d of depthsOf(s)) {
-        const other = d === view.depth ? null : aggregate(lead.id, r.id, view.threads, d);
-        if (other && other.geomean_ratio !== null) {
-          tile.append(
-            h("p", { class: "note" }, `${d}-bit streams: ${ratio(other.geomean_ratio)}.`),
-          );
-        }
-      }
-      const points = depthCases.flatMap((c) => {
-        const v = ratioOf(c.id, lead.id, r.id);
-        return v === undefined ? [] : [{ name: c.name, value: v }];
-      });
-      if (points.length) {
-        tile.append(
-          spreadChart(points, seriesClass(keys, lead.id), seriesClass(keys, r.id)),
-          h(
-            "p",
-            { class: "note small" },
-            `One bar for each stream, sorted by ratio. Above the line, ${short(lead)} gives more frames/s. Below the line, ${short(r)} gives more.`,
-          ),
-        );
-      }
-      tiles.append(tile);
-    }
-    const depths = depthsOf(s);
-    const matrix = h(
-      "table",
-      null,
-      h(
-        "caption",
-        null,
-        `Geometric mean of ${label(lead.id)} against each decoder, for each bit depth and requested thread budget. ${machineLabel(m)}.`,
-      ),
-      thead(["Against", ...m.threads.map(threadText)]),
-      h(
-        "tbody",
-        null,
-        ...rivals.flatMap((r) =>
-          depths.map((d) =>
+        h("caption", null, caption),
+        thead(["Stream", ...cols.map((i) => implLink(i.id))]),
+        h(
+          "tbody",
+          null,
+          ...rows.map((c) =>
             h(
               "tr",
               null,
-              h("th", { scope: "row" }, implLink(r.id), h("small", null, `${d}-bit streams`)),
-              ...m.threads.map((t) => {
-                const a = aggregate(lead.id, r.id, t, d);
-                const now = t === view.threads && d === view.depth;
-                if (!a || a.geomean_ratio === null) {
-                  return h(
-                    "td",
-                    { class: now ? "now" : undefined },
-                    h("span", { class: "st" }, a ? "No stream matched" : "No aggregate"),
-                  );
-                }
+              h("th", { scope: "row" }, c.name),
+              ...cols.map((i) => {
+                const [impl, baseline] = pair(i.id);
+                const v = ratioOf(c.id, impl, baseline);
                 return h(
                   "td",
-                  { class: now ? "num now" : "num" },
-                  ratio(a.geomean_ratio),
-                  h("small", null, `${a.n_matched} of ${a.n_expected} streams`),
+                  { class: "num" },
+                  v === undefined
+                    ? h("span", { class: "st" }, `Not comparable: ${why(c.id, impl, baseline)}`)
+                    : ratio(v),
                 );
               }),
             ),
           ),
         ),
-      ),
-    );
-    const streams = ratioTable(
-      `Throughput ratio of ${label(lead.id)} against each decoder. ${scope}.`,
-      depthCases,
-      rivals,
-      (r) => [lead.id, r],
-    );
-    summary.append(
-      tiles,
-      tableWrap("Summary table", matrix),
-      h(
-        "details",
-        { class: "prov", id: "summary-streams" },
-        h("summary", null, "The ratio of each stream, as a table"),
-        tableWrap("Stream ratio table", streams),
-      ),
-    );
-  }
-  summary.append(meta(s));
+      );
 
-  // Throughput
-  const throughput = fold("throughput", "Throughput", "Frames/s of each stream", [
-    `Median frames/s of the valid repetitions. Higher is better. ${scope}.${repeats}`,
-  ]);
-  if (empty) throughput.append(h("p", null, empty));
-  else {
-    throughput.append(
-      chartBox(
-        cases.map((c) => ({
-          label: c.name,
-          bars: impls.map((i) => ({
-            ...bar(i.name || i.id, cell(c.id, i.id), (x) => x.fps_median, fps),
-            key: i.id,
-          })),
-        })),
-        keys,
-      ),
-    );
-    const latency = cases.some((c) =>
-      impls.some((i) => cell(c.id, i.id)?.first_frame_latency_ns != null),
-    );
-    const head = [
-      "Stream",
-      "Decoder",
-      "Status",
-      "Frames/s",
-      "Range",
-      "Valid runs",
-      "Wall time",
-      "CPU time",
-      "Peak memory",
-    ];
-    if (latency) head.push("First-frame latency");
-    const table = h("table", null, h("caption", null, `Throughput. ${scope}.`), thead(head));
-    for (const c of cases) {
-      const body = h("tbody");
-      impls.forEach((i, n) => {
-        const x = cell(c.id, i.id);
-        const row = h("tr");
-        if (n === 0) {
-          row.append(
-            h(
-              "th",
-              { scope: "rowgroup", rowspan: impls.length },
-              c.name,
-              h("small", null, caseLabel(c)),
-            ),
-          );
-        }
-        row.append(h("td", null, implLink(i.id, x)));
-        if (!x || x.status !== "ok") {
-          // A result without the status ok has no numbers. Show the status only.
-          row.append(
-            x
-              ? h("td", null, statusCell(x))
-              : h("td", null, h("span", { class: "st" }, "No result")),
-            h("td", { colspan: head.length - 3 }, notMeasured()),
-          );
-        } else {
-          row.append(
-            h("td", null, statusCell(x)),
-            h("td", { class: "num" }, opt(x.fps_median, fps)),
-            h(
-              "td",
-              { class: "num" },
-              x.fps_min !== null && x.fps_max !== null
-                ? `${fps(x.fps_min)}–${fps(x.fps_max)}`
-                : notMeasured(),
-            ),
-            h("td", { class: "num" }, `${x.n_valid} of ${x.n_measured}`),
-            h(
-              "td",
-              { class: "num" },
-              opt(x.wall_ns_median, (v) => `${f3.format(v / 1e9)} s`),
-            ),
-            h(
-              "td",
-              { class: "num" },
-              opt(x.cpu_ns_median, (v) => `${f3.format(v / 1e9)} s`),
-            ),
-            h(
-              "td",
-              { class: "num" },
-              opt(x.peak_rss_bytes_median, (v) => `${f1.format(v / 2 ** 20)} MiB`),
-            ),
-          );
-          if (latency)
-            row.append(
-              h(
-                "td",
-                { class: "num" },
-                opt(x.first_frame_latency_ns, (v) => `${f1.format(v / 1e6)} ms`),
-              ),
-            );
-        }
-        body.append(row);
+    // Summary: the lead decoder against each other decoder. Every number is an aggregate or a
+    // speedup of the dataset; the page only compares them with 1.
+    const lead = s.implementations.find((i) => i.id === benchmarks.lead) ?? s.implementations[0];
+    const rivals = s.implementations.filter((i) => i.id !== lead.id);
+    const short = (i: Implementation) => i.name || i.id;
+    const depthCases = s.cases.filter((c) => c.bit_depth === view.depth);
+    // The headline says "faster" only when, for each pair, every stream of the bit depth matched
+    // and the geometric mean, as the page prints it, is above 1.
+    const ahead =
+      rivals.length > 0 &&
+      rivals.every((r) => {
+        const a = aggregate(lead.id, r.id, view.threads, view.depth);
+        return (
+          a !== undefined &&
+          a.geomean_ratio !== null &&
+          a.n_matched === a.n_expected &&
+          Number(a.geomean_ratio.toFixed(2)) > 1
+        );
       });
-      table.append(body);
-    }
-    throughput.append(tableWrap("Throughput table", table));
-  }
-
-  // Speedup
-  const others = impls.filter((i) => i.id !== view.baseline);
-  const speedup = fold("speedup", "Speedup", "Ratio of each stream against a baseline", [
-    `Throughput ratio against the baseline ${label(view.baseline)}. A ratio above 1 means more frames/s than the baseline. A stream has a ratio only when both decoders gave correct, measured results. ${scope}.${repeats}`,
-  ]);
-  if (empty || !others.length) {
-    speedup.append(h("p", null, empty || "Select a decoder other than the baseline."));
-  } else {
-    const caseName = (id: string) => s.cases.find((c) => c.id === id)?.name ?? id;
-    speedup.append(
-      h("h4", null, `All ${view.depth}-bit streams of the suite`),
+    const rivalNames = names.format(rivals.map(short));
+    const summary = h(
+      "section",
+      { class: "summary", id: "view-summary", "aria-labelledby": "view-summary-h" },
       h(
-        "ul",
-        { class: "aggregates" },
-        ...others.map((i) => {
-          const a = aggregate(i.id, view.baseline, view.threads, view.depth);
-          if (!a) return h("li", null, implLink(i.id), ": the dataset has no aggregate.");
-          return h(
-            "li",
-            null,
-            implLink(i.id),
-            ": ",
-            a.geomean_ratio === null
-              ? "no geometric mean, because no stream matched"
-              : h("strong", null, `geometric mean ${ratio(a.geomean_ratio)}`),
-            `, ${a.n_matched} of ${a.n_expected} streams matched.`,
-            a.excluded.length
-              ? h(
-                  "ul",
-                  null,
-                  ...a.excluded.map((x) =>
-                    h(
-                      "li",
-                      null,
-                      `Excluded: ${caseName(x.case_id)} (${label(x.implementation)}: ${statusText[x.status]})`,
-                    ),
-                  ),
-                )
-              : null,
-          );
-        }),
-      ),
-      h("h4", null, "Streams that the filters show"),
-    );
-    speedup.append(
-      chartBox(
-        cases.map((c) => ({
-          label: c.name,
-          bars: others.map((i) => {
-            const r = ratioOf(c.id, i.id, view.baseline);
-            return r === undefined
-              ? {
-                  label: i.name || i.id,
-                  key: i.id,
-                  value: null,
-                  text: "not comparable",
-                  title: `${label(i.id)}: not comparable (${why(c.id, i.id, view.baseline)})`,
-                }
-              : {
-                  label: i.name || i.id,
-                  key: i.id,
-                  value: r,
-                  text: ratio(r),
-                  title: `${label(i.id)}: ${ratio(r)} against ${label(view.baseline)}`,
-                };
-          }),
-        })),
-        keys,
-        1,
+        "h3",
+        { id: "view-summary-h" },
+        !rivals.length
+          ? `${short(lead)}.`
+          : ahead
+            ? `${short(lead)} is faster than ${rivalNames}.`
+            : `${short(lead)} against ${rivalNames}.`,
       ),
     );
-    const table = ratioTable(
-      `Speedup against ${label(view.baseline)}. ${scope}.`,
-      cases,
-      others,
-      (i) => [i, view.baseline],
-    );
-    speedup.append(tableWrap("Speedup table", table));
-  }
-
-  const out = [throughput, speedup];
-
-  // Thread scaling
-  if (m.threads.length > 1) {
-    const scaling = fold("scaling", "Thread scaling", "Frames/s at each thread budget", [
-      `Frames/s of ${label(view.scale)} at each requested thread budget on ${machineLabel(m)}, ${view.depth}-bit streams. The requested threads are the value given to the thread option of the decoder. The factor against 1 thread comes from the dataset.`,
-    ]);
-    if (!cases.length) scaling.append(h("p", null, "No stream matches the filters."));
-    else {
-      scaling.append(
-        chartBox(
-          cases.map((c) => ({
-            label: c.name,
-            bars: m.threads.map((t) =>
-              bar(threadShort(t), cell(c.id, view.scale, t), (x) => x.fps_median, fps),
-            ),
-          })),
+    if (!rivals.length) {
+      summary.append(
+        h("p", { class: "note" }, "This dataset has one decoder, so it has no comparison."),
+      );
+    } else {
+      summary.append(
+        h(
+          "p",
+          { class: "note" },
+          `Geometric mean of the throughput ratio over the ${view.depth}-bit streams that both decoders decoded correctly. ${cpuText(m)}, ${threadText(view.threads)}.`,
         ),
       );
-      const table = h(
+      const tiles = h("div", { class: "tiles" });
+      for (const r of rivals) {
+        const a = aggregate(lead.id, r.id, view.threads, view.depth);
+        const tile = h(
+          "article",
+          { class: "tile" },
+          h("p", { class: "eyebrow" }, `${short(lead)} vs ${short(r)}`),
+        );
+        if (!a) {
+          tile.append(h("p", { class: "st" }, "The dataset has no aggregate for this pair."));
+        } else if (a.geomean_ratio === null) {
+          tile.append(h("p", { class: "st" }, "No stream matched, so there is no geometric mean."));
+        } else {
+          tile.append(
+            h("p", { class: "big" }, ratio(a.geomean_ratio)),
+            h("p", { class: "claim" }, `the speed of ${short(r)}`),
+          );
+        }
+        if (a) {
+          tile.append(
+            h(
+              "p",
+              { class: "note" },
+              `${a.n_matched} of ${a.n_expected} ${view.depth}-bit streams matched.`,
+              a.excluded.length
+                ? h("a", { href: "#summary-streams" }, " See the streams without a ratio.")
+                : null,
+            ),
+          );
+        }
+        for (const d of depthsOf(s)) {
+          const other = d === view.depth ? null : aggregate(lead.id, r.id, view.threads, d);
+          if (other && other.geomean_ratio !== null) {
+            tile.append(
+              h("p", { class: "note" }, `${d}-bit streams: ${ratio(other.geomean_ratio)}.`),
+            );
+          }
+        }
+        const points = depthCases.flatMap((c) => {
+          const v = ratioOf(c.id, lead.id, r.id);
+          return v === undefined ? [] : [{ name: c.name, value: v }];
+        });
+        if (points.length) {
+          tile.append(
+            spreadChart(points, seriesClass(keys, lead.id), seriesClass(keys, r.id)),
+            h(
+              "p",
+              { class: "note small" },
+              `One bar for each stream, sorted by ratio. Above the line, ${short(lead)} gives more frames/s. Below the line, ${short(r)} gives more.`,
+            ),
+          );
+        }
+        tiles.append(tile);
+      }
+      const depths = depthsOf(s);
+      const matrix = h(
         "table",
         null,
         h(
           "caption",
           null,
-          `Thread scaling of ${label(view.scale)}. Frames/s, and the factor against 1 thread.`,
+          `Geometric mean of ${label(lead.id)} against each decoder, for each bit depth and requested thread budget. ${machineLabel(m)}.`,
         ),
-        thead(["Stream", ...m.threads.map(threadText)]),
+        thead(["Against", ...m.threads.map(threadText)]),
         h(
           "tbody",
           null,
-          ...cases.map((c) =>
-            h(
-              "tr",
-              null,
-              h("th", { scope: "row" }, c.name),
-              ...m.threads.map((t) => {
-                const x = cell(c.id, view.scale, t);
-                if (!x) return h("td", null, h("span", { class: "st" }, "No result"));
-                if (x.status !== "ok") return h("td", null, statusCell(x));
-                return h(
-                  "td",
-                  { class: "num" },
-                  opt(x.fps_median, fps),
-                  x.scaling_vs_1t !== null
-                    ? h("small", null, `${ratio(x.scaling_vs_1t)} against 1 thread`)
-                    : null,
-                );
-              }),
+          ...rivals.flatMap((r) =>
+            depths.map((d) =>
+              h(
+                "tr",
+                null,
+                h("th", { scope: "row" }, implLink(r.id), h("small", null, `${d}-bit streams`)),
+                ...m.threads.map((t) => {
+                  const a = aggregate(lead.id, r.id, t, d);
+                  const now = t === view.threads && d === view.depth;
+                  if (!a || a.geomean_ratio === null) {
+                    return h(
+                      "td",
+                      { class: now ? "now" : undefined },
+                      h("span", { class: "st" }, a ? "No stream matched" : "No aggregate"),
+                    );
+                  }
+                  return h(
+                    "td",
+                    { class: now ? "num now" : "num" },
+                    ratio(a.geomean_ratio),
+                    h("small", null, `${a.n_matched} of ${a.n_expected} streams`),
+                  );
+                }),
+              ),
             ),
           ),
         ),
       );
-      scaling.append(tableWrap("Thread scaling table", table));
+      const streamDetails = h(
+        "details",
+        { class: "prov", id: "summary-streams" },
+        h("summary", null, "The ratio of each stream, as a table"),
+      );
+      streamDetails.addEventListener("toggle", () => {
+        if (!streamDetails.open || streamDetails.querySelector("table")) return;
+        streamDetails.append(
+          tableWrap(
+            "Stream ratio table",
+            ratioTable(
+              `Throughput ratio of ${label(lead.id)} against each decoder. ${scope}.`,
+              depthCases,
+              rivals,
+              (r) => [lead.id, r],
+            ),
+          ),
+        );
+      });
+      summary.append(tiles, tableWrap("Summary table", matrix), streamDetails);
     }
-    out.push(scaling);
+    summary.append(meta(s));
+    return summary;
   }
 
-  out.push(
-    historyView(
-      s,
-      m,
-      impls.map((i) => i.id),
-    ),
-    provenance(s, m, cases),
-    downloads(s),
+  const others = impls.filter((i) => i.id !== view.baseline);
+  const caseName = (id: string) => s.cases.find((c) => c.id === id)?.name ?? id;
+  const coverage =
+    view.metric === "speedup" && others.length > 0
+      ? h(
+          "details",
+          { class: "prov", id: "speedup-coverage" },
+          h("summary", null, `Coverage and exclusions for all ${view.depth}-bit streams`),
+          h(
+            "ul",
+            { class: "aggregates" },
+            ...others.map((i) => {
+              const a = aggregate(i.id, view.baseline, view.threads, view.depth);
+              if (!a) return h("li", null, implLink(i.id), ": the dataset has no aggregate.");
+              return h(
+                "li",
+                null,
+                implLink(i.id),
+                ": ",
+                a.geomean_ratio === null
+                  ? "no geometric mean, because no stream matched"
+                  : h("strong", null, `geometric mean ${ratio(a.geomean_ratio)}`),
+                `, ${a.n_matched} of ${a.n_expected} streams matched.`,
+                a.excluded.length
+                  ? h(
+                      "ul",
+                      null,
+                      ...a.excluded.map((x) =>
+                        h(
+                          "li",
+                          null,
+                          `Excluded: ${caseName(x.case_id)} (${label(x.implementation)}: ${statusText[x.status]})`,
+                        ),
+                      ),
+                    )
+                  : null,
+              );
+            }),
+          ),
+        )
+      : null;
+
+  const comparison = streamComparison(
+    s,
+    m,
+    cases,
+    impls,
+    ratioOf,
+    why,
+    implLink,
+    coverage,
+    pageAnchor,
   );
-  return { summary, detail: out };
+  const scopeChanged = changed === "scope" || changed === "threads";
+  const sections = [];
+  if (scopeChanged) sections.push(buildSummary());
+  sections.push(comparison);
+  if (scopeChanged || changed === "decoders") {
+    sections.push(
+      historyView(
+        s,
+        m,
+        impls.map((i) => i.id),
+        historyCase,
+      ),
+    );
+  }
+  sections.push(provenance(s, m, cases));
+  if (changed === "scope") sections.push(downloads(s));
+  return sections;
 }
 
-/** A view that starts closed. Its charts are drawn when the reader opens it. */
-function fold(id: string, title: string, hint: string, notes: string[]): HTMLElement {
-  const d = h(
-    "details",
-    { class: "view fold", id: `view-${id}`, open: view.open.includes(id) },
-    h("summary", null, h("h3", null, title), h("span", { class: "muted" }, hint)),
-    ...notes.map((n) => h("p", { class: "note" }, n)),
+interface ComparisonColumn {
+  key: string;
+  name: string;
+  impl: string;
+  threads: number;
+}
+
+const pageSize = 10;
+const streamOrder = new Intl.Collator("en", { numeric: true });
+
+function streamComparison(
+  s: Summary,
+  m: Machine,
+  cases: Case[],
+  impls: Implementation[],
+  ratioOf: (caseId: string, impl: string, baseline: string) => number | undefined,
+  why: (caseId: string, impl: string, baseline: string) => string,
+  implLink: (impl: string, cell?: Cell) => HTMLElement,
+  coverage: HTMLElement | null,
+  pageAnchor: string,
+) {
+  const scaling = view.metric === "scaling";
+  const speedup = view.metric === "speedup";
+  const metric = metrics.find(([key]) => key === view.metric)![1];
+  const decoder = (id: string) => s.implementations.find((i) => i.id === id)!;
+  const name = (id: string) => decoderName(s, decoder(id));
+  const baseline = view.baseline;
+  const columns: ComparisonColumn[] = scaling
+    ? m.threads.map((threads) => ({
+        key: String(threads),
+        name: threadShort(threads),
+        impl: view.scale,
+        threads,
+      }))
+    : impls
+        .filter((i) => !speedup || i.id !== baseline)
+        .map((i) => ({
+          key: i.id === "stream" || i.id.startsWith("decoder:") ? `decoder:${i.id}` : i.id,
+          name: decoderName(s, i),
+          impl: i.id,
+          threads: view.threads,
+        }));
+  const columnLabel = (col: ComparisonColumn) => {
+    if (speedup) return `${col.name} / ${name(baseline)} · ×`;
+    if (scaling) return `${name(view.scale)} · ${col.name} · frames/s`;
+    return `${col.name} · frames/s`;
+  };
+  const cell = (c: Case, col: ComparisonColumn) =>
+    cellOf(s, m.machine_id, c.id, col.threads, col.impl);
+  const value = (c: Case, col: ComparisonColumn) => {
+    if (speedup) return ratioOf(c.id, col.impl, baseline) ?? null;
+    const x = cell(c, col);
+    return x?.status === "ok" ? x.fps_median : null;
+  };
+  const status = (c: Case, col: ComparisonColumn, v: number | null) => {
+    const x = cell(c, col);
+    if (speedup) {
+      if (v === null) return `Not comparable: ${why(c.id, col.impl, baseline)}`;
+      if (cellOf(s, m.machine_id, c.id, view.threads, baseline)?.noisy) return "Noisy baseline";
+    }
+    if (!x) return "No result";
+    if (x.status !== "ok") return statusText[x.status];
+    if (v === null) return "Not measured";
+    return x.noisy ? "Noisy" : "";
+  };
+  const format = speedup ? ratio : fps;
+  const context = speedup
+    ? `Throughput relative to ${name(baseline)} at ${threadText(view.threads)}. Above 1× is faster than the baseline.`
+    : scaling
+      ? `Median frames/s for ${name(view.scale)} at each requested thread budget.`
+      : `Median frames/s at ${threadText(view.threads)}. Higher is faster.`;
+  const share = h("button", { type: "button" }, "Copy link");
+  const sectionEl = h(
+    "section",
+    { class: "view", id: "view-comparison", "aria-labelledby": "view-comparison-h" },
+    h("div", { class: "comparison-heading" }, h("h3", { id: "view-comparison-h" }, metric), share),
   );
-  d.addEventListener("toggle", () => {
-    // A view that update() draws open is already in the view state and already drawn.
-    if (!d.isConnected || d.open === view.open.includes(id)) return;
-    view = { ...view, open: folds.filter((f) => (f === id ? d.open : view.open.includes(f))) };
+  const results = h("div", { class: "comparison-results" });
+  sectionEl.append(
+    h("p", { class: "comparison-context" }, `${context} ${cpuText(m)} · ${view.depth}-bit.`),
+    results,
+  );
+  if (coverage) sectionEl.append(coverage);
+  const keys = s.implementations.map((i) => i.id);
+  function evidence(c: Case) {
+    const close = h("button", { type: "button", class: "stream-close" }, "Close details");
+    close.addEventListener("click", () => toggle(c));
+    const bars = columns.map((col): Bar => {
+      const v = value(c, col);
+      const text = v === null ? (speedup ? "no ratio" : status(c, col, v)) : format(v);
+      return {
+        label: col.name,
+        key: scaling ? undefined : col.impl,
+        value: v,
+        text,
+        title: `${col.name} · ${text}`,
+      };
+    });
+    const details = h(
+      "article",
+      { id: "stream-detail", "aria-labelledby": "stream-detail-name" },
+      h("h4", { id: "stream-detail-name" }, c.name),
+      h("p", { class: "note" }, caseLabel(c)),
+      chartBox(
+        [
+          {
+            label: speedup
+              ? `Speedup against ${name(baseline)} · ×`
+              : scaling
+                ? `${name(view.scale)} · frames/s`
+                : "Throughput · frames/s",
+            bars,
+          },
+        ],
+        keys,
+        speedup ? 1 : undefined,
+      ),
+      !scaling &&
+        keys.length > 6 &&
+        h(
+          "p",
+          { class: "note" },
+          "Bar styles repeat after six decoders. The name beside each bar identifies the decoder.",
+        ),
+    );
+    const latency = columns.some((col) => cell(c, col)?.first_frame_latency_ns != null);
+    const seconds = (ns: number) => `${f3.format(ns / 1e9)} s (${ns} ns)`;
+    for (const col of columns) {
+      const x = cell(c, col);
+      const v = value(c, col);
+      const measurements: [string, Kid][] = [];
+      if (speedup) {
+        measurements.push([
+          `Ratio against ${name(baseline)}`,
+          v === null ? status(c, col, v) : `${v}×`,
+        ]);
+      } else if (x?.status === "ok") {
+        measurements.push(["Median throughput", opt(x.fps_median, (n) => `${n} frames/s`)]);
+        if (scaling) {
+          measurements.push(["Factor against 1 thread", opt(x.scaling_vs_1t, (n) => `${n}×`)]);
+        } else {
+          measurements.push(
+            [
+              "Range",
+              x.fps_min !== null && x.fps_max !== null
+                ? `${x.fps_min}–${x.fps_max} frames/s`
+                : notMeasured(),
+            ],
+            ["Valid runs", `${x.n_valid} of ${x.n_measured}`],
+            ["Wall time", opt(x.wall_ns_median, seconds)],
+            ["CPU time", opt(x.cpu_ns_median, seconds)],
+            [
+              "Peak memory",
+              opt(x.peak_rss_bytes_median, (n) => `${f1.format(n / 2 ** 20)} MiB (${n} bytes)`),
+            ],
+          );
+          if (latency)
+            measurements.push([
+              "First-frame latency",
+              opt(x.first_frame_latency_ns, (n) => `${f1.format(n / 1e6)} ms (${n} ns)`),
+            ]);
+        }
+      }
+      if (!speedup || v !== null) measurements.push(["Status", status(c, col, v) || "OK"]);
+      const heading = scaling ? threadText(col.threads) : col.name;
+      details.append(
+        h(
+          "section",
+          { class: "measurement" },
+          h("h5", null, heading),
+          kv(measurements),
+          x?.build_id ? h("p", null, "Build · ", implLink(col.impl, x)) : null,
+        ),
+      );
+    }
+    details.append(close);
+    return details;
+  }
+
+  function toggle(c: Case) {
+    view.stream = view.stream === c.id ? "" : c.id;
+    draw();
+    document.getElementById(`toggle-${c.id}`)?.focus();
+  }
+  function orderedCases() {
+    const sortColumn = columns.find((col) => col.key === view.sort);
+    if (!sortColumn && view.sort !== "stream") {
+      view.sort = "stream";
+      view.dir = "asc";
+    }
+    const sign = view.dir === "asc" ? 1 : -1;
+    return cases.slice().sort((a, b) => {
+      const byName = streamOrder.compare(a.name, b.name) || streamOrder.compare(a.id, b.id);
+      if (!sortColumn) return sign * byName;
+      const left = value(a, sortColumn);
+      const right = value(b, sortColumn);
+      if (left === null || right === null)
+        return Number(left === null) - Number(right === null) || byName;
+      return sign * (left - right) || byName;
+    });
+  }
+  let sorted = orderedCases();
+  const total = columns.length ? sorted.length : 0;
+  const last = Math.max(1, Math.ceil(total / pageSize));
+  const sort = field(
+    "sort",
+    "Sort by",
+    [["stream", "Stream name"], ...columns.map((col): Opt => [col.key, columnLabel(col)])],
+    view.sort,
+  );
+  const direction = h("button", { type: "button", id: "sort-direction" });
+  const count = h("span", { id: "comparison-count", role: "status" });
+  const pager = h("nav", { class: "comparison-pager", "aria-label": "Stream pages" }, count);
+  const tableArea = h("div", { class: "comparison-content" });
+  const previous = h("button", { type: "button", id: "page-Previous" }, "Previous");
+  const next = h("button", { type: "button", id: "page-Next" }, "Next");
+  if (last > 1) pager.append(previous, next);
+  results.append(
+    h(
+      "div",
+      { class: "comparison-tools" },
+      total > 1 && sort,
+      total > 1 && direction,
+      last > 1 ? pager : count,
+    ),
+    tableArea,
+  );
+
+  function changePage(step: number) {
+    view.page += step;
+    view.stream = "";
+    draw();
+    if (next.disabled) previous.focus();
+    if (previous.disabled) next.focus();
+  }
+  previous.addEventListener("click", () => changePage(-1));
+  next.addEventListener("click", () => changePage(1));
+  function changeSort(key: string, dir: string) {
+    view.sort = key;
+    view.dir = dir;
+    view.page = 1;
+    sorted = orderedCases();
+    draw();
+  }
+  const select = sort.querySelector("select")!;
+  select.addEventListener("change", () =>
+    changeSort(select.value, select.value === "stream" ? "asc" : "desc"),
+  );
+  direction.addEventListener("click", () =>
+    changeSort(view.sort, view.dir === "asc" ? "desc" : "asc"),
+  );
+
+  function draw(anchor = "") {
+    const target = view.stream || anchor;
+    const selected = target && total ? sorted.findIndex((c) => c.id === target) : -1;
+    if (selected < 0) view.stream = "";
+    view.page = selected >= 0 ? Math.floor(selected / pageSize) + 1 : Math.min(last, view.page);
+    const start = (view.page - 1) * pageSize;
+    const end = Math.min(start + pageSize, total);
+    const dir = view.dir === "asc" ? "Ascending" : "Descending";
+    direction.textContent = dir;
+    direction.setAttribute("aria-label", `Sort direction: ${dir.toLowerCase()}`);
+    previous.disabled = view.page === 1;
+    next.disabled = view.page === last;
+    count.textContent = total
+      ? `${start + 1}–${end} of ${total} ${total === 1 ? "stream" : "streams"}`
+      : "0 streams";
+    if (total) {
+      const header = (text: string, key: string) =>
+        h(
+          "th",
+          {
+            scope: "col",
+            "aria-sort":
+              key === view.sort ? (view.dir === "asc" ? "ascending" : "descending") : undefined,
+          },
+          text,
+        );
+      const streamHead = header("Stream", "stream");
+      if (view.stream)
+        streamHead.append(
+          h(
+            "small",
+            { class: "open-stream-label", "aria-hidden": "true" },
+            `Open · ${sorted[selected].name}`,
+          ),
+        );
+      const tbody = h("tbody");
+      for (const c of sorted.slice(start, end)) {
+        const open = view.stream === c.id;
+        const button = h(
+          "button",
+          {
+            type: "button",
+            class: "stream-toggle",
+            id: `toggle-${c.id}`,
+            "aria-expanded": String(open),
+            "aria-controls": open ? "stream-detail" : undefined,
+          },
+          c.name,
+        );
+        button.addEventListener("click", () => toggle(c));
+        const row = h(
+          "tr",
+          { class: "stream-row", "data-stream": c.id },
+          h("th", { scope: "row" }, button),
+        );
+        for (const col of columns) {
+          const v = value(c, col);
+          const note = status(c, col, v);
+          row.append(
+            h(
+              "td",
+              { "data-label": columnLabel(col) },
+              v === null ? null : h("span", { class: "result-value" }, format(v)),
+              note && h("small", { class: "result-status" }, note),
+            ),
+          );
+        }
+        tbody.append(row);
+        if (open)
+          tbody.append(
+            h("tr", { class: "detail-row" }, h("td", { colspan: columns.length + 1 }, evidence(c))),
+          );
+      }
+      tableArea.replaceChildren(
+        h(
+          "div",
+          {
+            class: "comparison-scroll",
+            role: "region",
+            tabindex: 0,
+            "aria-label": `${metric} comparison`,
+          },
+          h(
+            "table",
+            { id: "comparison-table", "aria-labelledby": "view-comparison-h" },
+            h(
+              "thead",
+              null,
+              h("tr", null, streamHead, ...columns.map((col) => header(columnLabel(col), col.key))),
+            ),
+            tbody,
+          ),
+        ),
+      );
+    } else {
+      tableArea.replaceChildren(
+        h(
+          "p",
+          { class: "note" },
+          !cases.length
+            ? "No stream matches the filters."
+            : speedup && impls.length
+              ? "Select a decoder other than the baseline."
+              : "Select at least one decoder.",
+        ),
+      );
+    }
     writeUrl();
-    redraw();
-  });
-  return d;
+    const link = new URL(location.href);
+    link.hash = view.stream ? "stream-detail" : "view-comparison";
+    share.dataset.copy = link.href;
+    if (results.isConnected) redraw();
+  }
+  draw(pageAnchor);
+  return sectionEl;
 }
 
 function section(id: string, title: string, notes: string[]): HTMLElement {
@@ -1221,13 +1461,15 @@ function spreadChart(
 ): HTMLElement {
   const box = h("div", { class: "chart spread" });
   const sorted = [...points].sort((a, b) => a.value - b.value);
+  let drawnWidth = 0;
   const draw = () => {
     if (!box.isConnected) {
       charts.delete(draw);
       return;
     }
     const w = Math.floor(box.clientWidth);
-    if (!w) return;
+    if (!w || w === drawnWidth) return;
+    drawnWidth = w;
     const labelW = 52;
     const top = 10;
     const plotH = 120;
@@ -1364,7 +1606,7 @@ function chartBox(groups: Group[], keys: string[] = [], ref?: number): HTMLEleme
 
 // ---------- History, loaded when the reader opens it ----------
 
-function historyView(s: Summary, m: Machine, impls: string[]): HTMLElement {
+function historyView(s: Summary, m: Machine, impls: string[], selected?: string): HTMLElement {
   const entries = index.datasets
     .filter(
       (d) =>
@@ -1377,7 +1619,7 @@ function historyView(s: Summary, m: Machine, impls: string[]): HTMLElement {
   const caseSel = h(
     "select",
     { id: "f-history-case" },
-    ...cases.map((c) => h("option", { value: c.id }, c.name)),
+    ...cases.map((c) => h("option", { value: c.id, selected: c.id === selected }, c.name)),
   );
   const out = h("div", { class: "history-out" });
   const details = h(
@@ -1389,7 +1631,8 @@ function historyView(s: Summary, m: Machine, impls: string[]): HTMLElement {
       { class: "note" },
       "Datasets of the same series: the same corpus, methodology, build policy, suite, measurement settings and machine. The decoder commits can differ between datasets. Each value shows its build.",
     ),
-    h("div", { class: "field" }, h("label", { for: "f-history-case" }, "Stream"), caseSel),
+    entries.length > 1 &&
+      h("div", { class: "field" }, h("label", { for: "f-history-case" }, "Stream"), caseSel),
     out,
   );
   const show = async () => {
@@ -1411,7 +1654,7 @@ function historyView(s: Summary, m: Machine, impls: string[]): HTMLElement {
         ),
       ),
     );
-    if (caseSel.value !== c || !details.open) return;
+    if (!details.isConnected || caseSel.value !== c || !details.open) return;
     const found = (sum: Summary, impl: string) => cellOf(sum, m.machine_id, c, view.threads, impl);
     const nameOf = (impl: string) => s.implementations.find((i) => i.id === impl)?.name || impl;
     const labelIn = (sum: Summary, impl: string) => {
@@ -1511,7 +1754,11 @@ function provBlock(id: string, title: string, rows: Row[], what: string): HTMLEl
 }
 
 function provenance(s: Summary, m: Machine, cases: Case[]): HTMLElement {
-  const shown = new Set([...view.decoders, view.baseline]);
+  const shown = new Set([
+    ...view.decoders,
+    view.baseline,
+    ...(view.metric === "scaling" ? [view.scale] : []),
+  ]);
   const sec = section("provenance", "Provenance", [
     "The exact source, build and binary of each decoder on this machine, the machine, the streams and the measurement settings.",
   ]);

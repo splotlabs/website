@@ -930,6 +930,9 @@ h3 {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.checks label[hidden] {
+  display: none;
+}
 .checks input {
   width: 1.1rem;
   height: 1.1rem;
@@ -1070,38 +1073,6 @@ h3 {
   font-size: 1rem;
   font-weight: 600;
 }
-/* A view that starts closed. The heading is the control that opens it. */
-.fold {
-  display: block;
-}
-.fold > summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 1rem;
-  min-height: 44px;
-  cursor: pointer;
-  list-style: none;
-}
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
-.fold > summary::after {
-  content: "+" / "";
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 1.5rem;
-  line-height: 1;
-}
-.fold[open] > summary::after {
-  content: "−" / "";
-}
-.fold > summary:hover::after {
-  color: var(--text);
-}
-.fold > :not(summary) {
-  margin-top: 1rem;
-}
 .note,
 .muted {
   color: var(--muted);
@@ -1237,6 +1208,347 @@ h3 {
 .tile a {
   color: var(--text);
   text-underline-offset: 0.2em;
+}
+
+/* Stream comparisons */
+.comparison-results,
+#stream-detail {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+.comparison-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.comparison-context {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.comparison-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+}
+#decoder-fields {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+}
+#decoder-fields > .field:has(select) {
+  width: min(100%, 16rem);
+}
+.comparison-filters .seg {
+  grid-column: 1 / -1;
+}
+.comparison-filters .seg > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.comparison-filters .seg label {
+  min-width: 0;
+  padding-inline: clamp(0.35rem, 2vw, 1rem);
+  line-height: 1.3;
+  text-align: center;
+}
+@media (min-width: 62rem) {
+  .comparison-filters {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+  .comparison-filters .seg {
+    grid-column: auto;
+  }
+}
+@media (max-width: 46rem) {
+  .comparison-filters .seg > div {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .comparison-filters .seg label {
+    flex: 1 1 auto;
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
+  }
+  .comparison-filters .checks label {
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+  }
+}
+.comparison-tools,
+.comparison-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.comparison-tools > .field {
+  max-width: 100%;
+}
+.comparison-pager {
+  align-items: center;
+  margin-inline-start: auto;
+}
+.comparison-tools > #comparison-count {
+  align-self: center;
+  margin-inline-start: auto;
+}
+#comparison-count {
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.comparison-tools button,
+.stream-close {
+  min-height: 44px;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.comparison-tools button:enabled:hover,
+.stream-close:hover {
+  background: var(--surface-hover);
+}
+.comparison-tools button:disabled {
+  color: var(--muted);
+  background: transparent;
+  cursor: default;
+}
+.comparison-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+#comparison-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+  text-align: start;
+}
+#comparison-table > caption {
+  padding: 0.5rem 0;
+  color: var(--muted);
+  text-align: start;
+}
+#comparison-table > thead th,
+#comparison-table > tbody > .stream-row > * {
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#comparison-table > thead th {
+  position: sticky;
+  top: 4.65rem;
+  z-index: 1;
+  background: #101019;
+  color: var(--muted);
+  font-weight: 500;
+}
+#comparison-table > thead th:first-child,
+#comparison-table > tbody > .stream-row > th {
+  width: 32%;
+  min-width: 0;
+  text-align: start;
+}
+.stream-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0.2rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.stream-toggle::before {
+  content: "";
+  flex: none;
+  width: 0.47rem;
+  height: 0.47rem;
+  margin-inline: 0.15rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+.stream-toggle[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.stream-toggle:hover,
+.stream-toggle[aria-expanded="true"] {
+  color: var(--cyan);
+}
+.result-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.result-status {
+  display: block;
+  color: var(--pink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+#comparison-table > tbody > .detail-row > td {
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+#stream-detail {
+  overflow-wrap: anywhere;
+}
+#stream-detail-name {
+  position: sticky;
+  top: 4.65rem;
+  z-index: 2;
+  align-self: start;
+  padding-block: 0.4rem;
+  background: #101019;
+}
+.comparison-content {
+  min-width: 0;
+}
+#stream-detail > * {
+  min-width: 0;
+}
+.measurement {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.measurement h5 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.measurement .kv {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.measurement a {
+  text-underline-offset: 0.2em;
+}
+.stream-close {
+  justify-self: start;
+}
+@media (min-width: 46.001rem) {
+  /* Wide datasets scroll in one region. Keep its header visible as the rows scroll. */
+  .comparison-scroll:has(> #comparison-table > thead th:nth-child(7)) {
+    max-height: 70vh;
+    overflow: auto;
+    scroll-padding-top: 5rem;
+  }
+  #stream-detail-name {
+    position: static;
+  }
+  .open-stream-label {
+    display: block;
+    color: var(--text);
+  }
+  #comparison-table:has(> thead th:nth-child(7)) {
+    table-layout: auto;
+  }
+  #comparison-table:has(> thead th:nth-child(7)) > thead th {
+    top: 0;
+    min-width: 7rem;
+  }
+  #comparison-table:has(> thead th:nth-child(7)) > thead th:first-child {
+    left: 0;
+    z-index: 2;
+    min-width: 13rem;
+  }
+  #comparison-table:has(> thead th:nth-child(7)) > tbody > .stream-row > th {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+  }
+}
+@media (max-width: 46rem) {
+  .comparison-pager {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+  #comparison-count {
+    flex-basis: 100%;
+    text-align: start;
+  }
+  #comparison-table,
+  #comparison-table > tbody,
+  #comparison-table > tbody > tr,
+  #comparison-table > tbody > tr > th,
+  #comparison-table > tbody > .detail-row > td {
+    display: block;
+  }
+  /* Keep the native column names available to assistive technology. */
+  #comparison-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #comparison-table > tbody > .stream-row {
+    padding: 0.5rem 0.75rem 0.85rem;
+    border-top: 1px solid var(--line);
+  }
+  #comparison-table > tbody > .stream-row > th {
+    width: 100%;
+    padding: 0;
+    border: 0;
+  }
+  #comparison-table > tbody > .stream-row > td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    align-items: baseline;
+    padding: 0.25rem 0;
+    border: 0;
+    color: var(--text);
+  }
+  #comparison-table > tbody > .stream-row > td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    grid-column: 1;
+    color: var(--muted);
+    text-align: start;
+  }
+  #comparison-table > tbody > .stream-row > td > * {
+    grid-column: 2;
+  }
+}
+@media (max-width: 32rem) {
+  .measurement .kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .measurement .kv div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0.5rem;
+    align-items: baseline;
+  }
 }
 
 .prov {

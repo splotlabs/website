@@ -25,9 +25,14 @@ const summary = (id: string) => read(`main/datasets/${id}/summary.json`);
 const [DS1, DS2, DS3, DS4] = indexJson().datasets.map((d: Json) => d.dataset_id) as string[];
 const ARM = "fixture-arm-01";
 const X86 = "fixture-x86-01";
-// The views of each stream start closed. Most tests read them, so their link opens them.
-const closed = `/benchmarks/?dataset=${DS1}`;
-const full = `${closed}&open=throughput,speedup,scaling`;
+const datasetUrl = `/benchmarks/?dataset=${DS1}`;
+const table = (page: Page) => page.locator("#comparison-table");
+const streamRows = (page: Page) => table(page).locator(":scope > tbody > tr:has(.stream-toggle)");
+const streamButton = (page: Page, name: string) =>
+  table(page).getByRole("button", { name, exact: true });
+const metric = (page: Page, value: string) =>
+  page.locator(`input[name="metric"][value="${value}"]`);
+const detail = (page: Page) => page.locator("#stream-detail");
 const s1 = summary(DS1);
 const impl = (id: string, s = s1) => s.implementations.find((i: Json) => i.id === id);
 const short = (id: string, s = s1) => impl(id, s).commit.slice(0, 12);
@@ -70,6 +75,48 @@ async function serveSummary(page: Page, change: (s: Json) => void, id = DS1) {
   const s = summary(id);
   change(s);
   await serve(page, `datasets/${id}/summary.json`, JSON.stringify(s));
+}
+/** Repeat one valid input at different rates. Ratios stay equal at every rate. */
+async function serveLargeSuite(page: Page) {
+  await serveSummary(page, (s) => {
+    const source = s.cases.find((c: Json) => c.id === "example-1080p-8bit");
+    const cells = s.cells.filter((c: Json) => c.case_id === source.id);
+    const speedups = s.speedups.filter((r: Json) => r.case_id === source.id);
+    s.cases = Array.from({ length: 88 }, (_, i) => {
+      const id = `stream-${String(i + 1).padStart(3, "0")}`;
+      return { ...source, id, name: `${id}.obu` };
+    });
+    s.cells = s.cases.flatMap((c: Json, i: number) =>
+      cells.map((cell: Json) => ({
+        ...cell,
+        case_id: c.id,
+        fps_median: cell.fps_median * (i + 1),
+        fps_min: cell.fps_min * (i + 1),
+        fps_max: cell.fps_max * (i + 1),
+        wall_ns_median: Math.round(cell.wall_ns_median / (i + 1)),
+        cpu_ns_median:
+          cell.cpu_ns_median === null ? null : Math.round(cell.cpu_ns_median / (i + 1)),
+      })),
+    );
+    s.speedups = s.cases.flatMap((c: Json) => speedups.map((r: Json) => ({ ...r, case_id: c.id })));
+    s.aggregates = speedups.map((r: Json) => ({
+      machine_id: r.machine_id,
+      threads: r.threads,
+      bit_depth: source.bit_depth,
+      implementation: r.implementation,
+      baseline: r.baseline,
+      geomean_ratio: r.ratio,
+      n_matched: s.cases.length,
+      n_expected: s.cases.length,
+      excluded: [],
+    }));
+    s.suite.cases_expected = s.cases.length;
+    s.coverage.cells_expected = s.cells.length;
+    s.coverage.cells_ok = s.cells.length;
+    for (const status of Object.keys(s.coverage.status_counts)) {
+      s.coverage.status_counts[status] = status === "ok" ? s.cells.length : 0;
+    }
+  });
 }
 /** Serves a changed copy of the generated index. */
 async function serveIndex(page: Page, change: (i: Json) => void) {
@@ -214,7 +261,7 @@ test("without any complete dataset, the newest dataset is the default", async ({
 test("a partial dataset names the missing role and the status counts", async ({ page }) => {
   const problems = watchProblems(page);
   await withData(page);
-  await page.goto(`/benchmarks/?dataset=${DS4}&open=throughput`);
+  await page.goto(`/benchmarks/?dataset=${DS4}`);
   const banner = page.locator('[data-banner="partial"]');
   const cov = summary(DS4).coverage;
   const missing = cov.roles_expected.filter((r: string) => !cov.roles_present.includes(r));
@@ -228,7 +275,7 @@ test("a partial dataset names the missing role and the status counts", async ({ 
   await expect(banner).toContainText(`${X86}: run interrupted.`);
   await expect(page.locator("#f-machine option")).toHaveCount(1);
   await expect(
-    page.locator("#view-throughput tbody td", { hasText: "Interrupted" }).first(),
+    page.locator("#comparison-table > tbody > tr > td", { hasText: "Interrupted" }).first(),
   ).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -238,7 +285,7 @@ test("official data: the promoted dataset is the default, without a banner", asy
   await promoteDs1(page);
   await page.goto("/benchmarks/");
   await expect(page.locator("#f-dataset")).toHaveValue(DS1);
-  await expect(page.locator("#view-throughput")).toBeVisible();
+  await expect(page.locator("#view-comparison")).toBeVisible();
   await expect(page.locator('[data-banner="origin"]')).toHaveCount(0);
   await expect(page.locator('[data-banner="note"]')).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`dataset=${DS1}`));
@@ -249,7 +296,7 @@ test("official data: the promoted dataset is the default, without a banner", asy
 test("loaded view: filters and URL state", async ({ page }) => {
   const problems = watchProblems(page);
   await withData(page);
-  await page.goto(full);
+  await page.goto(datasetUrl);
   await expect(page.locator("#f-dataset")).toHaveValue(DS1);
   await expect(page.locator('[data-banner="origin"]')).toContainText("Synthetic test data.");
   await expect(page.locator("#f-machine option")).toHaveText(
@@ -263,7 +310,7 @@ test("loaded view: filters and URL state", async ({ page }) => {
   await page.locator("#f-threads").getByLabel("4", { exact: true }).check();
   await page.locator("#f-q").fill("720");
   await expect(page.locator("#f-q")).toBeFocused();
-  const groups = page.locator("#view-throughput tbody th");
+  const groups = page.locator("#comparison-table > tbody > tr > th");
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toContainText(caseName("example-720p-10bit"));
   await expect(page).toHaveURL(/q=720/);
@@ -280,16 +327,129 @@ test("loaded view: filters and URL state", async ({ page }) => {
 
   await page.getByRole("checkbox", { name: label("fixture-c") }).uncheck();
   await expect(page).toHaveURL(/decoders=fixture-a%2Cfixture-b/);
-  await expect(page.locator("#view-throughput tbody tr")).toHaveCount(2);
+  await expect(streamRows(page)).toHaveCount(1);
+  await expect(table(page).locator("thead")).not.toContainText(impl("fixture-c").name);
   expect(problems).toEqual([]);
 });
 
-test("the summary comes first, from the aggregates of the dataset; the views start closed", async ({
+test("all 88 filtered streams can be reached in pages of ten", async ({ page }) => {
+  await withData(page);
+  await serveLargeSuite(page);
+  await page.goto(`${datasetUrl}&sort=stream&dir=asc`);
+  const previous = page.getByRole("button", { name: "Previous", exact: true });
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  const streamNames = streamRows(page).getByRole("button");
+  const names: string[] = [];
+  await expect(previous).toBeDisabled();
+  for (let n = 1; n <= 9; n++) {
+    await expect(streamNames).toHaveCount(n === 9 ? 8 : 10);
+    await expect(page.locator("#comparison-count")).toContainText("88");
+    names.push(...(await streamNames.allTextContents()));
+    if (n < 9) await next.click();
+  }
+  expect(names).toEqual(
+    Array.from({ length: 88 }, (_, i) => `stream-${String(i + 1).padStart(3, "0")}.obu`),
+  );
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(streamNames.first()).toHaveText("stream-071.obu");
+  await page.locator("#f-q").fill("stream-08");
+  await expect(streamNames).toHaveCount(9);
+  await expect(previous).toHaveCount(0);
+  await expect(next).toHaveCount(0);
+  await page.locator("#f-q").fill("no input matches");
+  await expect(streamNames).toHaveCount(0);
+  await expect(page.locator("#view-comparison")).toContainText(/no stream/i);
+});
+
+test("numeric sort, page, metric and selected stream survive a fresh load", async ({ page }) => {
+  await withData(page);
+  await serveLargeSuite(page);
+  await page.goto(
+    `${datasetUrl}&machine=${ARM}&depth=8&threads=1&metric=throughput&sort=stream&dir=asc`,
+  );
+  const sort = page.locator("#f-sort");
+  const column = "fixture-a";
+  await sort.selectOption(column);
+  const names = streamRows(page).getByRole("button");
+  const dir = page.locator("#sort-direction");
+  await expect(names.first()).toHaveText("stream-088.obu");
+  await dir.click();
+  await expect(names.first()).toHaveText("stream-001.obu");
+  await dir.click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const button = streamButton(page, "stream-076.obu");
+  await button.click();
+  const openRow = streamRows(page).filter({ hasText: "stream-076.obu" });
+  await expect(
+    openRow.locator("xpath=following-sibling::tr[1]").locator("#stream-detail"),
+  ).toBeVisible();
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
+    metric: "throughput",
+    sort: column,
+    dir: "desc",
+    page: "2",
+    stream: "stream-076",
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy link", exact: true }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(`${page.url()}#stream-detail`);
+  await page.goto("about:blank");
+  await page.goto(link);
+  await expect(detail(page).getByRole("heading", { level: 4 })).toBeInViewport();
+  await expect(sort).toHaveValue(column);
+  await expect(names.first()).toHaveText("stream-078.obu");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(detail(page)).toBeVisible();
+  await dir.click();
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#comparison-count")).toHaveText("71–80 of 88 streams");
+  await streamButton(page, "stream-075.obu").click();
+  await expect(detail(page)).toHaveCount(1);
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await detail(page).getByRole("button", { name: "Close details" }).click();
+  await expect(detail(page)).toHaveCount(0);
+  await expect(streamButton(page, "stream-075.obu")).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("stream")).toBeFalsy();
+  const anchor = await names.first().textContent();
+  await metric(page, "speedup").check();
+  await expect(streamButton(page, anchor!)).toBeVisible();
+  await reopenLink(page);
+  await expect(metric(page, "speedup")).toBeChecked();
+});
+
+test("a failed measurement stays after measured streams in both sort directions", async ({
+  page,
+}) => {
+  await withData(page);
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=10&threads=1`);
+  const sort = page.locator("#f-sort");
+  await sort.selectOption("fixture-c");
+  for (let i = 0; i < 2; i++) {
+    await expect(streamRows(page).last()).toContainText("Unsupported");
+    await expect(streamRows(page).first()).not.toContainText("Unsupported");
+    await page.locator("#sort-direction").click();
+  }
+});
+
+test("unknown stream and sort values leave the comparison usable", async ({ page }) => {
+  await withData(page);
+  await page.goto(`${datasetUrl}&sort=absent&dir=invalid&metric=invalid&page=9999&stream=absent`);
+  await expect(metric(page, "throughput")).toBeChecked();
+  await expect(page.locator("#f-sort")).toHaveValue("stream");
+  await expect(streamRows(page)).toHaveCount(2);
+  await expect(detail(page)).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("stream")).toBeFalsy();
+});
+
+test("the summary uses the published aggregates and identifies excluded streams", async ({
   page,
 }) => {
   const problems = watchProblems(page);
   await withData(page);
-  await page.goto(`${closed}&machine=${ARM}&threads=1&depth=10`);
+  await page.goto(`${datasetUrl}&machine=${ARM}&threads=1&depth=10`);
   // The fixtures have no decoder with the id of the lead decoder, so the first decoder leads.
   const [lead, ...rivals] = s1.implementations as Json[];
   expect(lead.id).not.toBe(benchmarks.lead);
@@ -338,28 +498,14 @@ test("the summary comes first, from the aggregates of the dataset; the views sta
     }),
   );
 
-  // A stream without a ratio names the reason. The tile links to that table.
   const excluded = rivals.find((r) => agg(r.id, 1, 10).excluded.length)!;
   const gone = agg(excluded.id, 1, 10).excluded[0];
-  await tiles.nth(rivals.indexOf(excluded)).getByRole("link").click();
+  const excludedTile = tiles.nth(rivals.indexOf(excluded));
+  await excludedTile.getByRole("link").click();
   await expect(page.locator("#summary-streams")).toHaveAttribute("open", "");
   await expect(
     page.locator("#summary-streams tbody tr", { hasText: caseName(gone.case_id) }),
   ).toContainText(`Not comparable: ${label(gone.implementation)}: ${statusLabels[gone.status]}`);
-
-  // The views of each stream are closed. Opening one draws it and goes into the link.
-  const view = page.locator("#view-throughput");
-  await expect(view).not.toHaveAttribute("open", "");
-  await expect(view.locator(".chart svg")).toHaveCount(0);
-  await view.locator("summary").click();
-  await expect(view.locator(".chart svg")).toBeVisible();
-  const opened = () => new URL(page.url()).searchParams.get("open");
-  await expect.poll(opened).toBe("throughput");
-  await reopenLink(page);
-  await expect(page.locator("#view-throughput")).toHaveAttribute("open", "");
-  await expect(page.locator("#view-speedup")).not.toHaveAttribute("open", "");
-  await page.locator("#view-throughput summary").click();
-  await expect.poll(opened).toBe("");
   expect(problems).toEqual([]);
 });
 
@@ -384,12 +530,12 @@ test("the headline says faster only when each printed ratio is above 1", async (
   const headline = page.locator("#view-summary h3");
 
   await setRatios([1.5, 1.006]);
-  await page.goto(closed);
+  await page.goto(datasetUrl);
   await expect(headline).toHaveText(`${lead.name} is faster than ${names}.`);
 
   // A stream without a ratio: the mean does not cover the suite, so the headline makes no claim.
   await setRatios([1.5, 1.006], true);
-  await page.goto(closed);
+  await page.goto(datasetUrl);
   await expect(headline).toHaveText(`${lead.name} against ${names}.`);
 
   // 1.004 prints as 1.00×: that is not faster. Neither is a missing geometric mean.
@@ -399,7 +545,7 @@ test("the headline says faster only when each printed ratio is above 1", async (
     [1.5, null],
   ]) {
     await setRatios(values);
-    await page.goto(closed);
+    await page.goto(datasetUrl);
     await expect(headline).toHaveText(`${lead.name} against ${names}.`);
   }
   await expect(page.locator("#view-summary .tile .st")).toHaveText(
@@ -414,7 +560,7 @@ test("the decoder with the lead id leads the summary", async ({ page }) => {
     JSON.stringify(summary(DS1)).replaceAll('"fixture-b"', JSON.stringify(benchmarks.lead)),
   );
   await serve(page, `datasets/${DS1}/summary.json`, JSON.stringify(renamed));
-  await page.goto(closed);
+  await page.goto(datasetUrl);
   const names = (s1.implementations as Json[]).map((i) => i.name);
   await expect(page.locator("#view-summary .tile .eyebrow")).toHaveText([
     `${names[1]} vs ${names[0]}`,
@@ -424,21 +570,15 @@ test("the decoder with the lead id leads the summary", async ({ page }) => {
 
 test("baseline change uses the speedups and aggregates of the dataset", async ({ page }) => {
   await withData(page);
-  await page.goto(`${full}&machine=${ARM}&threads=1&depth=10&baseline=fixture-a`);
-  const speedup = page.locator("#view-speedup");
-  await expect(speedup.locator("thead th")).toHaveText([
-    "Stream",
-    label("fixture-b"),
-    label("fixture-c"),
-  ]);
+  await page.goto(`${datasetUrl}&machine=${ARM}&threads=1&depth=10&baseline=fixture-a`);
+  await metric(page, "speedup").check();
+  const speedup = page.locator("#view-comparison");
+  await expect(table(page).locator("thead")).toContainText(impl("fixture-b").name);
+  await expect(table(page).locator("thead")).toContainText(impl("fixture-c").name);
   await page.locator("#f-baseline").selectOption("fixture-c");
   await expect(page).toHaveURL(/baseline=fixture-c/);
-  await expect(speedup.locator("thead th")).toHaveText([
-    "Stream",
-    label("fixture-a"),
-    label("fixture-b"),
-  ]);
-
+  await expect(table(page).locator("thead")).toContainText(impl("fixture-a").name);
+  await expect(table(page).locator("thead")).toContainText(impl("fixture-b").name);
   const agg = s1.aggregates.find(
     (a: Json) =>
       a.machine_id === ARM &&
@@ -447,12 +587,13 @@ test("baseline change uses the speedups and aggregates of the dataset", async ({
       a.implementation === "fixture-a" &&
       a.baseline === "fixture-c",
   );
-  const first = speedup.locator(".aggregates > li").first();
-  await expect(first).toContainText(
+  await page.locator("#speedup-coverage summary").click();
+  const aggregate = page.locator("#speedup-coverage .aggregates > li").first();
+  await expect(aggregate).toContainText(
     `geometric mean ${two(agg.geomean_ratio)}, ${agg.n_matched} of ${agg.n_expected} streams matched.`,
   );
   for (const x of agg.excluded) {
-    await expect(first).toContainText(
+    await expect(aggregate).toContainText(
       `Excluded: ${caseName(x.case_id)} (${label(x.implementation)}: ${statusLabels[x.status]})`,
     );
   }
@@ -460,7 +601,7 @@ test("baseline change uses the speedups and aggregates of the dataset", async ({
     (c: Json) => c.machine_id === ARM && c.threads === 1 && c.status === "unsupported",
   );
   const row = speedup.locator("tbody tr", { hasText: caseName(failed.case_id) });
-  await expect(row).toContainText(`Not comparable: ${label(failed.implementation)}: Unsupported`);
+  await expect(row).toContainText("Unsupported");
   const ratio = s1.speedups.find(
     (r: Json) =>
       r.machine_id === ARM &&
@@ -474,55 +615,116 @@ test("baseline change uses the speedups and aggregates of the dataset", async ({
   ).toContainText(two(ratio));
 });
 
-test("a failed cell is a labelled status, not a zero bar", async ({ page }) => {
+test("speedup never substitutes a calculated ratio for a missing published ratio", async ({
+  page,
+}) => {
   await withData(page);
-  await page.goto(`${full}&machine=${ARM}&threads=1&depth=10`);
-  const view = page.locator("#view-throughput");
-  const body = view.locator("tbody", { hasText: caseName("example-720p-10bit") });
-  const row = body.locator("tr", { hasText: label("fixture-c") });
-  await expect(row.locator("td").nth(1)).toHaveText("Unsupported");
-  await expect(row.locator("td").nth(2)).toHaveText("not measured");
-  await expect(row.locator("td")).toHaveCount(3);
-  await expect(view.locator(".chart text.st")).toHaveText(["Unsupported"]);
-  // Chart rows name the decoder. The full label with the commit is in the table.
-  await expect(view.locator(".chart text.lbl").first()).toHaveText(impl("fixture-a").name);
-  const ok = s1.cells.filter(
-    (c: Json) =>
-      c.machine_id === ARM && c.threads === 1 && c.status === "ok" && c.case_id.endsWith("10bit"),
+  const c = s1.cases[0];
+  await serveSummary(page, (s) => {
+    s.speedups = s.speedups.filter(
+      (r: Json) =>
+        !(
+          r.machine_id === ARM &&
+          r.threads === 1 &&
+          r.case_id === c.id &&
+          r.implementation === "fixture-b" &&
+          r.baseline === "fixture-a"
+        ),
+    );
+  });
+  await page.goto(
+    `${datasetUrl}&machine=${ARM}&depth=8&threads=1&metric=speedup&baseline=fixture-a`,
   );
-  await expect(view.locator(".chart rect.fill")).toHaveCount(ok.length);
-  await expect(view.locator("thead th", { hasText: "First-frame latency" })).toHaveCount(0);
-
-  await page.locator("#f-threads").getByLabel("4", { exact: true }).check();
-  await expect(view.locator("tbody td", { hasText: "Incorrect output" })).toHaveCount(1);
-  // CPU time is null on the x86 machine.
-  await page.locator("#f-machine").selectOption(X86);
-  await expect(view.locator("tbody tr").first().locator("td").nth(6)).toHaveText("not measured");
+  const row = streamRows(page).filter({ hasText: c.name });
+  await expect(row).toContainText(/no ratio|not comparable/i);
+  await expect(row).not.toContainText("0.50×");
 });
 
-test("first-frame latency is shown only when it has a value", async ({ page }) => {
+test("failed cells show their status and missing measurements", async ({ page }) => {
   await withData(page);
+  await page.goto(`${datasetUrl}&machine=${ARM}&threads=1&depth=10`);
+  const failed = s1.cells.find(
+    (c: Json) => c.machine_id === ARM && c.threads === 1 && c.status === "unsupported",
+  );
+  const button = streamButton(page, caseName(failed.case_id));
+  const row = streamRows(page).filter({ hasText: caseName(failed.case_id) });
+  await expect(row).toContainText("Unsupported");
+  await button.click();
+  const result = detail(page).locator(".measurement", { hasText: label(failed.implementation) });
+  await expect(result).toContainText("Unsupported");
+  await expect(result).not.toContainText("frames/s");
+  await expect(detail(page).locator(".chart text.st")).toHaveText("Unsupported");
+  await expect(detail(page).locator(".chart rect.fill")).toHaveCount(2);
+  const ok = s1.cells.find(
+    (c: Json) =>
+      c.machine_id === ARM && c.threads === 1 && c.case_id === failed.case_id && c.status === "ok",
+  );
+  const measured = detail(page).locator(".measurement", { hasText: label(ok.implementation) });
+  await expect(measured).toContainText(
+    `${(ok.peak_rss_bytes_median / 2 ** 20).toFixed(1)} MiB (${ok.peak_rss_bytes_median} bytes)`,
+  );
+  await expect(detail(page)).not.toContainText("First-frame latency");
+  await page.locator("#f-threads").getByLabel("4", { exact: true }).check();
+  await expect(table(page)).toContainText("Incorrect output");
+});
+
+test("the comparison identifies absent, noisy and unmeasured cells", async ({ page }) => {
+  await withData(page);
+  const c = s1.cases[0];
+  const matches = (x: Json) => x.machine_id === ARM && x.threads === 1 && x.case_id === c.id;
+  await serveSummary(page, (s) => {
+    s.cells = s.cells.filter((x: Json) => !(matches(x) && x.implementation === "fixture-c"));
+    s.cells.find((x: Json) => matches(x) && x.implementation === "fixture-a").noisy = true;
+    s.cells.find((x: Json) => matches(x) && x.implementation === "fixture-b").fps_median = null;
+  });
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=8&threads=1`);
+  const cells = streamRows(page).filter({ hasText: c.name }).locator(":scope > td");
+  await expect(cells.nth(0)).toContainText(/noisy/i);
+  await expect(cells.nth(1)).toHaveText(/not measured/i);
+  await expect(cells.nth(2)).toHaveText(/no result/i);
+});
+
+test("stream measurements preserve the published units and null values", async ({ page }) => {
+  await withData(page);
+  const c = s1.cells.find(
+    (x: Json) => x.machine_id === X86 && x.threads === 1 && x.status === "ok",
+  );
   const ns = 12_500_000;
   await serveSummary(page, (s) => {
     s.cells.find(
-      (c: Json) => c.machine_id === X86 && c.status === "ok" && c.threads === 1,
+      (x: Json) =>
+        x.machine_id === X86 &&
+        x.case_id === c.case_id &&
+        x.threads === 1 &&
+        x.implementation === c.implementation,
     ).first_frame_latency_ns = ns;
   });
-  await page.goto(`${full}&machine=${X86}&threads=1`);
-  const view = page.locator("#view-throughput");
-  await expect(view.locator("thead th", { hasText: "First-frame latency" })).toHaveCount(1);
-  await expect(view.locator("tbody td", { hasText: `${(ns / 1e6).toFixed(1)} ms` })).toHaveCount(1);
+  await page.goto(`${datasetUrl}&machine=${X86}&threads=1&depth=8&stream=${c.case_id}`);
+  const measurements = detail(page);
+  const result = measurements.locator(".measurement", { hasText: label(c.implementation) });
+  await expect(measurements).toContainText("First-frame latency");
+  await expect(result).toContainText("12.5 ms (12500000 ns)");
+  await expect(result).toContainText(`${c.fps_min}–${c.fps_max} frames/s`);
+  await expect(result).toContainText(`${c.n_valid} of ${c.n_measured}`);
+  await expect(result).toContainText(
+    `${(c.wall_ns_median / 1e9).toFixed(3)} s (${c.wall_ns_median} ns)`,
+  );
+  expect(c.peak_rss_bytes_median).toBeNull();
+  await expect(
+    result.getByText("Peak memory", { exact: true }).locator("xpath=following-sibling::dd"),
+  ).toHaveText("not measured");
+  expect(c.cpu_ns_median).toBeNull();
+  await expect(
+    result.getByText("CPU time", { exact: true }).locator("xpath=following-sibling::dd"),
+  ).toHaveText("not measured");
 });
 
-test("thread scaling shows each requested thread budget", async ({ page }) => {
+test("thread scaling shows each requested thread budget and the published factor", async ({
+  page,
+}) => {
   await withData(page);
-  await page.goto(`${full}&machine=${ARM}&depth=8&scale=fixture-a`);
-  const view = page.locator("#view-scaling");
-  await expect(view.locator("thead th")).toHaveText([
-    "Stream",
-    "1 requested thread",
-    "4 requested threads",
-  ]);
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=8&metric=scaling&scale=fixture-a`);
+  const view = table(page);
   const cell = s1.cells.find(
     (c: Json) =>
       c.machine_id === ARM &&
@@ -530,9 +732,16 @@ test("thread scaling shows each requested thread budget", async ({ page }) => {
       c.threads === 4 &&
       c.implementation === "fixture-a",
   );
-  await expect(view.locator("tbody tr", { hasText: caseName("example-1080p-8bit") })).toContainText(
-    `${two(cell.scaling_vs_1t)} against 1 thread`,
-  );
+  await expect(view.locator("thead")).toContainText(/1.*thread/i);
+  await expect(view.locator("thead")).toContainText(/4.*thread/i);
+  const row = streamRows(page).filter({ hasText: caseName(cell.case_id) });
+  await expect(row).toContainText(cell.fps_median.toFixed(1));
+  await row.getByRole("button").click();
+  const result = detail(page).locator(".measurement", {
+    has: page.getByRole("heading", { name: "4 requested threads", exact: true }),
+  });
+  await expect(result).toContainText("Factor against 1 thread");
+  await expect(result).toContainText(`${cell.scaling_vs_1t}×`);
 });
 
 test("unsupported data versions and kinds have their own state", async ({ page }) => {
@@ -555,7 +764,7 @@ test("unsupported data versions and kinds have their own state", async ({ page }
   await expect(status(page)).not.toContainText("downloads");
   await page.locator("#f-dataset").selectOption(DS1);
   await expect(status(page)).toBeHidden();
-  await expect(page.locator("#view-throughput")).toBeVisible();
+  await expect(page.locator("#view-comparison")).toBeVisible();
 });
 
 test("an unsupported index version has its own state", async ({ page }) => {
@@ -590,7 +799,7 @@ test("a missing file shows the error state", async ({ page }) => {
 test("downloads resolve from the dataset metadata", async ({ page }) => {
   await withData(page);
   await serveSummary(page, (s) => (s.corpus.source = "file:///fixtures/corpus"));
-  await page.goto(full);
+  await page.goto(datasetUrl);
   const dir = `${base}datasets/${DS1}/`;
   const files = page.locator("#view-downloads");
   const expected: [string, string][] = [
@@ -617,15 +826,20 @@ test("provenance: labels, details and copy", async ({ page, context }) => {
   await withData(page);
   // The generator builds every decoder from source. An upstream release asset is an edit.
   await serveSummary(page, (s) => (impl("fixture-c", s).build_origin = "upstream-release-asset"));
-  await page.goto(`${full}&machine=${ARM}&threads=1&depth=8`);
+  await page.goto(`${datasetUrl}&machine=${ARM}&threads=1&depth=8`);
   const a = label("fixture-a");
   const b = label("fixture-b");
   const checks = page.locator(".checks label");
-  await expect(checks).toHaveText([a, b, label("fixture-c")]);
+  await expect(checks).toHaveText(s1.implementations.map((i: Json) => i.name));
+  for (const [index, identity] of [a, b, label("fixture-c")].entries()) {
+    await expect(checks.nth(index)).toHaveAttribute("title", identity);
+    await expect(checks.nth(index).getByRole("checkbox")).toHaveAccessibleName(identity);
+  }
   const buildA = s1.builds.find((x: Json) => x.implementation === "fixture-a");
   await expect(checks.first()).not.toContainText(buildA.version_output);
 
-  await page.locator("#view-throughput tbody").first().getByRole("link", { name: b }).click();
+  await streamRows(page).first().getByRole("button").click();
+  await detail(page).getByRole("link", { name: b, exact: true }).click();
   const details = page.locator("details.prov[open]", {
     has: page.locator("summary", { hasText: b }),
   });
@@ -664,8 +878,8 @@ test("history connects only datasets with the same series", async ({ page }) => 
   await withData(page);
   const loaded: string[] = [];
   page.on("request", (r) => r.url().includes("summary.json") && loaded.push(r.url()));
-  await page.goto(`${full}&machine=${X86}&threads=1&depth=8`);
-  await expect(page.locator("#view-throughput")).toBeVisible();
+  await page.goto(`${datasetUrl}&machine=${X86}&threads=1&depth=8`);
+  await expect(page.locator("#view-comparison")).toBeVisible();
   expect(loaded).toHaveLength(1);
   await page.locator("#bench-history summary").click();
   const rows = page.locator("#bench-history tbody tr");
@@ -698,9 +912,9 @@ test("every generated dataset loads without console errors or CSP violations", a
   });
   await withData(page);
   for (const id of [DS1, DS2, DS3, DS4]) {
-    await page.goto(`/benchmarks/?dataset=${id}&open=throughput`);
+    await page.goto(`/benchmarks/?dataset=${id}`);
     await expect(page.locator("#view-summary .tile").first()).toBeVisible();
-    await expect(page.locator("#view-throughput .chart svg")).toBeVisible();
+    await expect(streamRows(page).first()).toBeVisible();
     await page.locator("#bench-history summary").click();
     await expect(page.locator("#bench-history tbody tr").first()).toBeVisible();
     await page.evaluate(() =>
@@ -708,7 +922,7 @@ test("every generated dataset loads without console errors or CSP violations", a
     );
   }
   await page.setViewportSize({ width: 390, height: 900 });
-  await expect(page.locator("#view-throughput .chart svg")).toHaveAttribute("width", /\d+/);
+  await expect(streamRows(page).first()).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -739,7 +953,7 @@ test('origin "local" shows the "Not official data" banner', async ({ page }) => 
   await withData(page);
   await serveIndex(page, (i) => (i.datasets[0].origin = "local"));
   await serveSummary(page, (s) => (s.origin = "local"));
-  await page.goto(full);
+  await page.goto(datasetUrl);
   const banner = page.locator('[data-banner="origin"]');
   await expect(banner).toContainText("Not official data.");
   await expect(banner).toContainText('"local"');
@@ -754,7 +968,7 @@ test('origin "local" shows the "Not official data" banner', async ({ page }) => 
 test("a summary that differs from its index entry is invalid data", async ({ page }) => {
   await withData(page);
   await serveSummary(page, (s) => (s.origin = "local"));
-  await page.goto(full);
+  await page.goto(datasetUrl);
   await expect(status(page)).toHaveAttribute("data-state", "error");
   await expect(status(page)).toContainText("differs from the index entry");
 });
@@ -827,10 +1041,10 @@ for (const [name, change, message] of invalid) {
   test(`invalid data: ${name}`, async ({ page }) => {
     await withData(page);
     await serveSummary(page, change);
-    await page.goto(full);
+    await page.goto(datasetUrl);
     await expect(status(page)).toHaveAttribute("data-state", "error");
     await expect(status(page)).toContainText(message);
-    await expect(page.locator("#view-throughput")).toHaveCount(0);
+    await expect(page.locator("#view-comparison")).toHaveCount(0);
   });
 }
 
@@ -841,15 +1055,15 @@ test("a real CPU feature list loads; an absurd one is refused", async ({ page })
   await serveSummary(page, (s) => {
     s.machines[0].fingerprint.cpu.isa = Array.from({ length: 300 }, (_, i) => `flag${i}`);
   });
-  await page.goto(full);
-  await expect(page.locator("#view-throughput")).toBeVisible();
+  await page.goto(datasetUrl);
+  await expect(page.locator("#view-comparison")).toBeVisible();
   await expect(status(page)).not.toContainText("could not be loaded");
   expect(problems).toEqual([]);
 
   await serveSummary(page, (s) => {
     s.machines[0].fingerprint.cpu.isa = Array.from({ length: 2000 }, (_, i) => `flag${i}`);
   });
-  await page.goto(full);
+  await page.goto(datasetUrl);
   await expect(status(page)).toContainText("fingerprint.cpu.isa has more than 1024 entries.");
 });
 
@@ -866,14 +1080,14 @@ test("oversized index list and oversized file are refused", async ({ page }) => 
 
   await withData(page);
   await serve(page, `datasets/${DS1}/summary.json`, `{${" ".repeat(5_000_001)}}`);
-  await page.goto(full);
+  await page.goto(datasetUrl);
   await expect(status(page)).toContainText("is larger than 5 MB.");
 });
 
 test("a release URL that is not https is shown as text", async ({ page }) => {
   await withData(page);
   await serveSummary(page, (s) => (impl("fixture-b", s).release.url = "http://example.com/v1"));
-  await page.goto(`${full}&machine=${ARM}`);
+  await page.goto(`${datasetUrl}&machine=${ARM}`);
   const b = page.locator("details.prov", {
     has: page.locator("summary", { hasText: label("fixture-b") }),
   });
@@ -884,7 +1098,7 @@ test("a release URL that is not https is shown as text", async ({ page }) => {
 
 test("stream details show the input identity", async ({ page }) => {
   await withData(page);
-  await page.goto(`${full}&depth=8&q=720`);
+  await page.goto(`${datasetUrl}&depth=8&q=720`);
   const d = page.locator("#streams-details");
   await d.locator("summary").click();
   const c = s1.cases.find((x: Json) => x.id === "example-720p-8bit");
@@ -893,24 +1107,98 @@ test("stream details show the input identity", async ({ page }) => {
   await expect(d.getByRole("link", { name: c.url })).toHaveAttribute("href", c.url);
 });
 
+for (const width of [320, 390, 1440]) {
+  test(`changing metrics keeps the control in place at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await withData(page);
+    await page.goto(`${datasetUrl}&machine=${ARM}&depth=8`);
+    const scope = page.locator("#f-metric");
+    await page.locator("#summary-streams summary").click();
+    await expect(page.locator("#summary-streams table")).toBeVisible();
+    await page.locator("#bench-history summary").click();
+    const historyCase = page.locator("#f-history-case");
+    await historyCase.selectOption({ index: 1 });
+    const selected = await historyCase.inputValue();
+    await scope.evaluate((el) =>
+      scrollBy({ top: el.getBoundingClientRect().top - 190, behavior: "instant" }),
+    );
+    const top = () => scope.evaluate((el) => el.getBoundingClientRect().top);
+    const start = await top();
+    await metric(page, "speedup").click();
+    await expect(metric(page, "speedup")).toBeFocused();
+    expect(Math.abs((await top()) - start)).toBeLessThan(2);
+    for (const next of ["scaling", "throughput"]) {
+      await page.keyboard.press("ArrowRight");
+      await expect(metric(page, next)).toBeChecked();
+      await expect(metric(page, next)).toBeFocused();
+      expect(Math.abs((await top()) - start)).toBeLessThan(2);
+    }
+    await expect(page.locator("#summary-streams")).toHaveAttribute("open", "");
+    await expect(historyCase).toHaveValue(selected);
+    await page.locator("#f-machine").selectOption(X86);
+    await expect(historyCase).toHaveValue(selected);
+  });
+}
+
+test("legacy fragment selects the linked metric unless an explicit metric takes priority", async ({
+  page,
+}) => {
+  await withData(page);
+  for (const [query, expected] of [
+    ["open=throughput,speedup", "speedup"],
+    ["metric=throughput&open=speedup", "throughput"],
+  ]) {
+    await page.goto(`${datasetUrl}&${query}#view-speedup`);
+    await expect(metric(page, expected)).toBeChecked();
+    await expect(page).toHaveURL(/#view-comparison$/);
+  }
+});
+
+test("comparison identifies decoder builds with the same name", async ({ page }) => {
+  await withData(page);
+  const a = impl("fixture-a");
+  const b = { ...impl("fixture-b"), name: a.name };
+  await serveSummary(page, (s) => {
+    impl("fixture-b", s).name = a.name;
+  });
+  await page.goto(`${datasetUrl}&metric=speedup&baseline=fixture-a`);
+  const displayed = `${b.name} ${b.release.version} (${b.commit.slice(0, 12)}) / ${label("fixture-a")} · ×`;
+  await expect(table(page).getByRole("columnheader", { name: displayed })).toBeVisible();
+  await expect(page.locator('#f-sort option[value="fixture-b"]')).toHaveText(displayed);
+});
+
 test("the filters work with the keyboard", async ({ page }) => {
   await withData(page);
-  await page.goto(`${full}&machine=${ARM}&depth=8`);
-  const rows = page.locator("#view-throughput tbody tr");
-  await expect(rows).toHaveCount(6);
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=8`);
+  const rows = streamRows(page);
+  await expect(rows).toHaveCount(2);
   await page.locator("#f-q").focus();
   await page.keyboard.type("720");
-  await expect(page.locator("#view-throughput tbody")).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
   await expect(page.locator("#f-q")).toBeFocused();
   const box = page.getByRole("checkbox", { name: label("fixture-c") });
   await box.focus();
   await page.keyboard.press("Space");
   await expect(box).not.toBeChecked();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
+  const button = rows.first().getByRole("button");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(button).toBeFocused();
+  await expect(detail(page)).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(detail(page)).toHaveCount(0);
   await page.locator("#machine-details summary").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#machine-details")).toHaveAttribute("open", "");
-  const region = page.getByRole("region", { name: "Throughput table" });
+  await metric(page, "throughput").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(metric(page, "speedup")).toBeChecked();
+  await expect(metric(page, "speedup")).toBeFocused();
+  const region = page.getByRole("region", { name: "Speedup comparison" });
   await region.focus();
   await expect(region).toBeFocused();
   // Bit depth is a radio group: an arrow key changes it and the focus stays in the group.
@@ -922,16 +1210,54 @@ test("the filters work with the keyboard", async ({ page }) => {
   await expect(page).toHaveURL(/depth=10/);
 });
 
+test("mobile rows keep stream and result labels visible at 390 pixels", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withData(page);
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=8&threads=1`);
+  const row = streamRows(page).first();
+  const stream = row.getByRole("button");
+  const button = await stream.boundingBox();
+  expect(button!.height).toBeGreaterThanOrEqual(44);
+  const visibleCells = await row.locator(":scope > td").evaluateAll((cells) =>
+    cells.map((cell) => {
+      const box = cell.getBoundingClientRect();
+      return {
+        label: cell.getAttribute("data-label"),
+        renderedLabel: getComputedStyle(cell, "::before").content,
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+      };
+    }),
+  );
+  expect(visibleCells.length).toBeGreaterThan(1);
+  for (const [i, cell] of visibleCells.entries()) {
+    const decoder = s1.implementations[i].name;
+    expect(cell.label).toBe(`${decoder} · frames/s`);
+    expect(cell.renderedLabel).toContain(cell.label);
+    expect(cell.left).toBeGreaterThanOrEqual(0);
+    expect(cell.right).toBeLessThanOrEqual(390);
+    if (i > 0) expect(cell.top).toBeGreaterThanOrEqual(visibleCells[i - 1].bottom - 1);
+  }
+  await stream.click();
+  await expect(detail(page)).toBeVisible();
+  await expect(detail(page).getByRole("heading", { level: 4 })).toHaveText(
+    await stream.innerText(),
+  );
+});
+
 for (const loaded of [false, true]) {
   const name = loaded ? "loaded" : "production";
   const open = async (page: Page) => {
     await withData(page, loaded ? "main" : "empty");
-    await page.goto(loaded ? `${full}&machine=${X86}` : "/benchmarks/");
+    await page.goto(loaded ? `${datasetUrl}&machine=${X86}` : "/benchmarks/");
     if (!loaded) {
       await expect(status(page)).toHaveAttribute("data-state", "empty");
       return;
     }
-    await expect(page.locator("#view-throughput .chart svg")).toBeVisible();
+    await expect(streamRows(page).first()).toBeVisible();
+    await streamRows(page).first().getByRole("button").click();
     for (const s of await page.locator("details.prov summary").all()) await s.click();
     await expect(page.locator("#bench-history tbody tr").first()).toBeVisible();
   };
@@ -1019,7 +1345,7 @@ for (const id of [DS1, DS2, DS3, DS4]) {
       setNull(s, path.split("."));
       body = JSON.stringify(s);
       await page.goto(`/benchmarks/?dataset=${id}`);
-      await expect(page.locator("#view-throughput"), path).toBeVisible();
+      await expect(page.locator("#view-comparison"), path).toBeVisible();
       // Provenance details only: the history would start requests that the next page load cancels.
       await page.evaluate(() =>
         document
@@ -1046,7 +1372,7 @@ test("null facts are shown as not known or not recorded", async ({ page }) => {
     impl("fixture-b", s).release.url = null;
     s.aggregation.harness.commit = null;
   });
-  await page.goto(`${full}&machine=${ARM}`);
+  await page.goto(`${datasetUrl}&machine=${ARM}`);
   await expect(page.locator("#f-machine option").first()).toHaveText(
     `CPU model not known · FixtureOS (version not known) · aarch64 (${ARM})`,
   );
@@ -1080,11 +1406,12 @@ test("other enum values of the schema are shown", async ({ page }) => {
     s.cases[0].chroma = "4:0:0";
     s.cases[0].bit_depth = 12;
   });
-  await page.goto(`${full}&machine=${ARM}`);
+  await page.goto(`${datasetUrl}&machine=${ARM}`);
   await expect(page.locator('[data-banner="partial"]')).toContainText(`${ARM}: run in-progress.`);
   await expect(page.locator("#f-depth label")).toHaveText(["8-bit", "10-bit", "12-bit"]);
   await page.locator("#f-depth").getByLabel("12-bit").check();
-  await expect(page.locator("#view-throughput tbody th").first()).toContainText("4:0:0");
+  await streamRows(page).first().getByRole("button").click();
+  await expect(detail(page)).toContainText("4:0:0");
   expect(problems).toEqual([]);
 });
 
@@ -1098,7 +1425,7 @@ for (const [name, change, message] of unsupported) {
   test(`unsupported data: ${name}`, async ({ page }) => {
     await withData(page);
     await serveSummary(page, change);
-    await page.goto(full);
+    await page.goto(datasetUrl);
     await expect(status(page)).toHaveAttribute("data-state", "unsupported");
     await expect(status(page)).toContainText(message);
   });
@@ -1119,20 +1446,20 @@ test("an index entry with another workload is not loaded", async ({ page }) => {
 test("relative paths follow the schema and stay inside the dataset", async ({ page }) => {
   await withData(page);
   await serveSummary(page, (s) => (s.machines[0].bundle.path = "bundles/run+1.tar.gz"));
-  await page.goto(full);
+  await page.goto(datasetUrl);
   await expect(
     page.locator("#view-downloads").getByRole("link", { name: `Raw bundle: ${ARM} (arm64)` }),
   ).toHaveAttribute("href", `${base}datasets/${DS1}/bundles/run+1.tar.gz`);
   for (const path of ["%2e%2e/%2e%2e/x", "https://example.com/x", "/x", "a/../../x"]) {
     await serveSummary(page, (s) => (s.machines[0].bundle.path = path));
-    await page.goto(full);
+    await page.goto(datasetUrl);
     await expect(status(page), path).toHaveAttribute("data-state", "error");
   }
 });
 
 test("stream details show film grain", async ({ page }) => {
   await withData(page);
-  await page.goto(`${full}&depth=8&q=720`);
+  await page.goto(`${datasetUrl}&depth=8&q=720`);
   const c = s1.cases.find((x: Json) => x.id === "example-720p-8bit");
   const expected = c.film_grain === null ? "not known" : c.film_grain ? "yes" : "no";
   await page.locator("#streams-details summary").click();
@@ -1141,9 +1468,7 @@ test("stream details show film grain", async ({ page }) => {
   ).toHaveText(expected);
 });
 
-test("thread budgets are neutral; more than three decoders stay distinguishable", async ({
-  page,
-}) => {
+test("each decoder and thread budget has a named column", async ({ page }) => {
   await withData(page);
   await serveSummary(page, (s) => {
     // Four copies of fixture-a: seven decoders in all.
@@ -1159,21 +1484,32 @@ test("thread budgets are neutral; more than three decoders stay distinguishable"
         s.cells.push({ ...c, implementation: decoder, build_id: id(c.build_id) });
     }
   });
-  await page.goto(`${full}&machine=${ARM}&depth=8`);
-  const scaling = page.locator("#view-scaling .chart");
-  await expect(scaling.locator("g.row.sn").first()).toBeVisible();
-  await expect(scaling.locator("g.row.s0, g.row.s1, g.row.s2")).toHaveCount(0);
-  const throughput = page.locator("#view-throughput .chart");
-  await expect(throughput.locator("g.row.s0.alt").first()).toBeVisible();
-  await expect(throughput.locator("text.lbl", { hasText: "Fixture d" }).first()).toBeVisible();
-  await expect(page.locator("#view-throughput .note")).toContainText(
-    "Bar styles repeat after six decoders. The name beside each bar identifies the decoder.",
-  );
+  await page.goto(`${datasetUrl}&machine=${ARM}&depth=8`);
+  for (const name of [
+    ...s1.implementations.map((i: Json) => i.name),
+    "Fixture d",
+    "Fixture e",
+    "Fixture f",
+    "Fixture g",
+  ]) {
+    await expect(table(page).locator("thead")).toContainText(name);
+  }
+  await streamRows(page).first().getByRole("button").click();
+  await expect(detail(page).locator(".chart g.row.s0.alt").first()).toBeVisible();
+  await expect(detail(page).locator(".chart text.lbl", { hasText: "Fixture d" })).toBeVisible();
+  await metric(page, "scaling").check();
+  await expect(table(page).locator("thead")).toContainText(/1.*thread/i);
+  await expect(table(page).locator("thead")).toContainText(/4.*thread/i);
+  await expect(detail(page)).toBeVisible();
+  await expect(detail(page).locator(".chart g.row.sn")).toHaveCount(2);
+  await expect(
+    detail(page).locator(".chart g.row.s0, .chart g.row.s1, .chart g.row.s2"),
+  ).toHaveCount(0);
 });
 
 test("the history header names the decoders", async ({ page }) => {
   await withData(page);
-  await page.goto(`${full}&machine=${X86}`);
+  await page.goto(`${datasetUrl}&machine=${X86}`);
   await page.locator("#bench-history summary").click();
   await expect(page.locator("#bench-history thead th")).toHaveText([
     "Dataset",
