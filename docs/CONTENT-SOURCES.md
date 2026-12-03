@@ -38,22 +38,23 @@ Status values:
 
 ## Splot Studio
 
-The [Studio README](https://github.com/splotlabs/splot-studio/blob/9b049ed1a72fa6b9e24a0674b5ccdd57c2a1bf0c/README.md)
+The [Studio README](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/README.md)
 describes the desktop application. The
-[release notes](https://github.com/splotlabs/splot-studio/blob/9b049ed1a72fa6b9e24a0674b5ccdd57c2a1bf0c/docs/release/RELEASE-NOTES-0.1.0.md)
-at that commit document the requirements for test packages. The Linux value of glibc 2.39
-is the build runner value. Check the measured value in the stable package's `BUILD.json`.
-Verify all requirements against the first stable packages before activation.
+[release notes](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/docs/release/RELEASE-NOTES-0.1.0.md)
+document the platform requirements at that commit. The published Linux build metadata
+records a measured glibc minimum of 2.35. The macOS build metadata records a minimum
+system version of 15.0. Both files are assets in the
+[stable v0.1.0 release](https://github.com/splotlabs/splot-studio/releases/tag/v0.1.0).
 
 The [Studio download contract](https://github.com/splotlabs/splot-studio/issues/28)
 defines exact installer names for Windows x86_64, macOS Apple Silicon and Linux x86_64.
 The links use GitHub's `releases/latest/download/` paths. The
 [Studio release workflow specification](https://github.com/splotlabs/splot-studio/issues/107)
-requires the same aliases for every complete stable release and calls for public download checks.
-The page also links to All releases for release details and checksums.
+requires the same aliases for every complete stable release. The page also links to All
+releases for release details and checksums.
 
-As of 2026-12-02, the GitHub API returned HTTP 404 for the latest Studio release.
-The page shows the unavailable state and All releases. See the first activation procedure in `DEPLOYMENT.md`.
+The [public delivery job](https://github.com/splotlabs/splot-studio/actions/runs/47058257957)
+verified the immutable v0.1.0 release and its public installers before website activation.
 
 ## Benchmarks page
 

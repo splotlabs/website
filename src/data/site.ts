@@ -18,7 +18,7 @@ const studioReleases = "https://github.com/splotlabs/splot-studio/releases";
 
 export const studio = {
   // Enable after the first complete stable release passes public download checks.
-  downloadsPublished: false,
+  downloadsPublished: true,
   releases: studioReleases,
   downloads: [
     {
@@ -36,7 +36,7 @@ export const studio = {
     {
       platform: "Linux x86_64",
       requirements:
-        "An x86-64-v3 processor with AVX2, glibc 2.39 or later, fontconfig, and a Wayland or X11 desktop.",
+        "An x86-64-v3 processor with AVX2, glibc 2.35 or later, fontconfig, and a Wayland or X11 desktop.",
       label: "Download Linux AppImage",
       url: `${studioReleases}/latest/download/splot-studio-linux-x86_64.AppImage`,
     },
