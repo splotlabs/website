@@ -123,6 +123,60 @@ test("the page is usable without JavaScript", async ({ browser }) => {
   await context.close();
 });
 
+test("toolkit download links work at 320px without JavaScript", async ({ browser }) => {
+  const releases = "https://github.com/splotlabs/splot/releases";
+  const downloads = [
+    {
+      label: "Download Windows archive (.zip)",
+      platform: "Windows x86_64 (MSVC)",
+      requirements: "Requires an x86-64-v3 processor.",
+      file: "splot-x86_64-pc-windows-msvc.zip",
+    },
+    {
+      label: "Download macOS archive (.tar.gz)",
+      platform: "macOS Apple silicon",
+      requirements: "Requires an Apple silicon processor.",
+      file: "splot-aarch64-apple-darwin.tar.gz",
+    },
+    {
+      label: "Download Linux archive (.tar.gz)",
+      platform: "Linux x86_64 (GNU)",
+      requirements:
+        "Requires an x86-64-v3 processor. Native tests used Ubuntu 24.04 with glibc 2.39.",
+      file: "splot-x86_64-unknown-linux-gnu.tar.gz",
+    },
+  ];
+
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 320, height: 900 },
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Download the toolkit", exact: true }).click();
+  await expect(page).toHaveURL(/#toolkit$/);
+  const section = page.getByRole("region", { name: "Download the splot toolkit" });
+  await expect(
+    section.getByText("Each archive contains the splot command-line tool and the C SDK."),
+  ).toBeVisible();
+  const allReleases = section.getByRole("link", { name: "All toolkit releases" });
+  await expect(allReleases).toHaveAttribute("href", releases);
+  await expect(section.getByRole("link")).toHaveCount(downloads.length + 1);
+  await allReleases.focus();
+  for (const download of [...downloads].reverse()) {
+    const link = page.getByRole("link", { name: download.label, exact: true });
+    const card = section.getByRole("article").filter({ has: link });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("heading")).toHaveText(download.platform);
+    await expect(link).toHaveAttribute("href", `${releases}/latest/download/${download.file}`);
+    await expect(card.getByRole("paragraph")).toHaveText(download.requirements);
+    await page.keyboard.press("Shift+Tab");
+    await expect(link).toBeFocused();
+  }
+  await expect(page.locator("#install code").first()).toBeVisible();
+  await context.close();
+});
+
 test("Studio downloads use the stable aliases and work at 320px without JavaScript", async ({
   browser,
 }) => {
@@ -174,7 +228,7 @@ test("Studio downloads use the stable aliases and work at 320px without JavaScri
   } else {
     await expect(section.getByText("Stable installers are not available yet.")).toBeVisible();
     await expect(section.getByRole("link")).toHaveCount(1);
-    await page.getByRole("main").getByRole("link", { name: "View source", exact: true }).focus();
+    await page.getByRole("link", { name: "All toolkit releases", exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(fallback).toBeFocused();
   }

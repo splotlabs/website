@@ -55,7 +55,8 @@ Do not ask the owner to make these decisions again.
 - Do not add users, testimonials, release dates or simulated tool output.
 - Link to Studio installers only through the stable installer aliases in the Studio download
   contract. Enable these links only after all three public installers pass release verification.
-  Do not add binary downloads for the splot toolkit.
+- Use only the stable archive aliases for toolkit downloads. Publish these links only after all
+  three public archives pass release verification. Describe them as archives for the CLI and C SDK.
 - Benchmark results appear only on the benchmarks page, and only from published datasets that the
   [splotlabs/benchmarks](https://github.com/splotlabs/benchmarks) harness produced. Do not show a
   number that is not in a published dataset. Synthetic test fixtures stay in `tests/fixtures/` and
