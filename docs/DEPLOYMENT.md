@@ -154,5 +154,8 @@ in the dashboard: **SSL/TLS**, then **Edge Certificates**.
    the three links resolves to the corresponding verified installer in the same latest stable
    release. Compare each download's SHA-256 with the published checksums.
 
-For subsequent stable releases, the Studio postpublish job checks the same three alias
-destinations. The website needs no deployment when Studio only changes the release version.
+For subsequent stable releases, the Studio public delivery job checks the three aliases
+after GitHub marks the release as latest. A failed check leaves that release as latest.
+Follow the [Studio recovery procedure](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/docs/release/PUBLISHING.md#recovery).
+Repeat the check after a delivery delay. Publish a higher stable version if the release
+contains a defect. The website needs no deployment when Studio changes the release version.
