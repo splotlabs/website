@@ -150,8 +150,8 @@ in the dashboard: **SSL/TLS**, then **Edge Certificates**.
 3. Record the release evidence and source commit in `docs/CONTENT-SOURCES.md`.
 4. Set `studio.downloadsPublished` to `true` in `src/data/site.ts`.
 5. Run the website checks. Deploy through the existing pull request and merge process.
-6. Open [the production Studio section](https://splotlabs.io/#studio). Verify each of the
-   three links resolves to the corresponding signed installer in the same latest stable
+6. Open [the production Studio section](https://splotlabs.io/#studio). Check that each of
+   the three links resolves to the corresponding verified installer in the same latest stable
    release. Compare each download's SHA-256 with the published checksums.
 
 For subsequent stable releases, the Studio postpublish job checks the same three alias
