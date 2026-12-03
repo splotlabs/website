@@ -162,7 +162,7 @@ a {
 .bar-links {
   display: flex;
   gap: 0.25rem;
-  margin-inline: auto;
+  margin-left: auto;
 }
 .bar-links a,
 .menu nav a {
@@ -244,11 +244,9 @@ a {
   .bar-links {
     display: none;
   }
-  .bar .btn {
-    margin-left: auto;
-  }
   .menu {
     display: block;
+    margin-left: auto;
   }
 }
 
@@ -286,13 +284,6 @@ a {
   background: var(--surface-hover);
   border-color: rgb(255 255 255 / 0.2);
 }
-.btn-small {
-  min-height: 44px;
-  padding: 0 1rem;
-  border-radius: 12px;
-  font-size: 0.9375rem;
-}
-
 /* Hero */
 .hero {
   width: min(var(--wrap), 100% - 2 * var(--gutter));
@@ -317,20 +308,6 @@ a {
   height: 0.45rem;
   border-radius: 50%;
   background: var(--pink);
-}
-.wordmark {
-  margin: 0.5rem 0 0;
-  padding-bottom: 0.12em; /* keeps the "p" descender inside the gradient clip */
-  font-size: clamp(5.5rem, 21vw, 12.5rem);
-  font-weight: 700;
-  letter-spacing: -0.043em; /* -8 at 184 in hero.svg */
-  line-height: 1.05;
-  background: var(--wordmark);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  width: fit-content;
-  margin-inline: auto;
 }
 h1 {
   margin: 0;
@@ -372,6 +349,163 @@ h2 {
 }
 h2 span {
   color: var(--muted);
+}
+
+/* Studio product introduction and the four views of one clip. */
+.studio-hero {
+  padding-top: clamp(2.5rem, 5vw, 4.5rem);
+  padding-bottom: 0;
+}
+.studio-identity {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+.studio-identity strong {
+  font-size: clamp(1.25rem, 2.4vw, 1.65rem);
+  letter-spacing: -0.035em;
+}
+.studio-identity span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.studio-hero h1 {
+  max-width: 22ch;
+  font-size: clamp(2.25rem, 6vw, 5.4rem);
+  line-height: 1.03;
+  letter-spacing: -0.04em;
+}
+.studio-intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: clamp(1rem, 2.3vw, 1.75rem) 0;
+}
+.studio-intro p,
+.tour-step p {
+  margin: 0;
+  max-width: 53ch;
+  color: #bdbdc6;
+}
+.studio-actions,
+.tour-guides,
+.toolkit-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+}
+.text-link,
+.tour-guides a,
+.toolkit-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  text-underline-offset: 0.25em;
+}
+.studio-cover,
+.tour-step img {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+.studio-cover {
+  margin-top: clamp(1.75rem, 4vw, 3rem);
+  overflow: hidden;
+  background: var(--surface);
+}
+.studio-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.studio-tour h2,
+.product-download h2 {
+  text-align: left;
+  margin-bottom: 1.25rem;
+}
+.tour-step {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.2fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  padding-block: clamp(1.75rem, 4vw, 3.25rem);
+  border-top: 1px solid var(--line);
+}
+.tour-step h3 {
+  margin: 0 0 0.65rem;
+  font-size: clamp(1.55rem, 3.4vw, 2.6rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.tour-step img {
+  height: auto;
+}
+.tour-step figure {
+  margin: 0;
+  min-width: 0;
+}
+.tour-step figcaption {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.tour-step figcaption a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+.tour-encode {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+}
+.tour-encode div > img {
+  margin-top: 1.5rem;
+}
+.tour-analyze {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+}
+.byte-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(12rem, 0.75fr);
+  align-items: center;
+  gap: 1.25rem;
+}
+.tour-guides {
+  margin: 0;
+}
+.product-download {
+  border-top: 1px solid var(--line);
+}
+.product-download .intro,
+.product-download .after {
+  max-width: none;
+  margin: 0 0 1.5rem;
+  text-align: left;
+  text-wrap: initial;
+}
+.product-download .after {
+  margin: 1rem 0 0;
+}
+@media (max-width: 46rem) {
+  .tour-step,
+  .byte-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-hero h1 {
+    font-size: clamp(2.1rem, 8.5vw, 3.8rem);
+  }
+  .studio-actions {
+    gap: 0.15rem 0.9rem;
+  }
+  .studio-actions .btn {
+    padding-inline: 1rem;
+  }
 }
 
 /* Command panel */

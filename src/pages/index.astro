@@ -3,59 +3,186 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Command from "../components/Command.astro";
 import CommandPanel from "../components/CommandPanel.astro";
 import DownloadCards from "../components/DownloadCards.astro";
-import { cApi, encodeOptions, install, links, repo, studio, toolkit, workflow } from "../data/site";
+import { cApi, encodeOptions, install, links, studio, toolkit, workflow } from "../data/site";
 
 const description =
-  "splot is an encoder, a decoder and a validator for AV2, the next-generation video codec. One binary, written in safe Rust. Pre-alpha and source-available.";
+  "Encode, analyze, validate, and compare AV2 video in Splot Studio. Get the desktop suite or the splot AV2 command-line toolkit and C SDK. Pre-alpha.";
 ---
 
-<BaseLayout title="splot — the complete AV2 toolkit" description={description}>
-  <section class="hero">
-    <p class="pill">
-      <span class="dot"></span>Pre-alpha · AV2 spec v1.0.0
-    </p>
-    <p class="wordmark">splot</p>
-    <h1>AV2. Encode it. Decode it. Trust it.</h1>
-    <p class="lead">
-      An encoder, a decoder and a validator for the next-generation video codec. One binary. Safe
-      Rust. Built from the spec.
-    </p>
-    <p class="actions">
-      <a class="btn" href="#toolkit">
-        Download the toolkit
-      </a>
-      <a class="btn btn-quiet" href="#install">
-        Install from source
-      </a>
-      <a class="btn btn-quiet" href={repo}>
-        View source
-      </a>
+<BaseLayout title="Splot Studio and the splot AV2 toolkit" description={description}>
+  <section class="studio-hero section" id="studio-overview" aria-labelledby="studio-headline">
+    <div class="studio-identity">
+      <strong>Splot Studio</strong>
+      <span>Pre-alpha</span>
+    </div>
+    <h1 id="studio-headline">{studio.headline}</h1>
+    <div class="studio-intro">
+      <p>{studio.introduction}</p>
+      <div class="studio-actions">
+        <a class="btn" href="#studio">
+          Get Splot Studio
+        </a>
+        <a class="text-link" href="#toolkit">
+          Explore the AV2 toolkit
+        </a>
+      </div>
+    </div>
+    <picture class="studio-cover">
+      <source
+        width="960"
+        height="701"
+        media="(max-width: 46rem)"
+        srcset="/studio/analyze-mobile.webp"
+      />
+      <img
+        src="/studio/analyze.webp"
+        width="1640"
+        height="1042"
+        fetchpriority="high"
+        alt="The first frame of Dusk Ridges, a sunset over mountains, selected in the Analyze timeline."
+      />
+    </picture>
+  </section>
+
+  <section class="section studio-tour" aria-labelledby="tour-h">
+    <h2 id="tour-h">Follow one clip through Studio.</h2>
+    <article class="tour-step tour-encode">
+      <div>
+        <h3>Encode the source.</h3>
+        <p>
+          For <cite>Dusk Ridges</cite>, we chose High quality and Balanced priority. Select Convert
+          to start encoding.
+        </p>
+        <img
+          src="/studio/encode.webp"
+          width="1200"
+          height="387"
+          loading="lazy"
+          alt="Encode settings for Dusk Ridges with High, Balanced, and the Convert button."
+        />
+      </div>
+      <figure>
+        <img
+          src="/studio/encode-preview.webp"
+          width="900"
+          height="720"
+          loading="lazy"
+          alt="Live encoded preview of the sun above the ridges."
+        />
+        <figcaption>
+          Studio shows frame 9 of 36 during encoding. In the app, hold the preview to see the
+          original.
+        </figcaption>
+      </figure>
+    </article>
+    <article class="tour-step tour-analyze">
+      <div>
+        <h3>Analyze a frame.</h3>
+        <p>
+          Select the first frame in the timeline. The partition overlay shows how the encoder
+          divided the picture into blocks.
+        </p>
+      </div>
+      <figure>
+        <picture>
+          <source
+            media="(max-width: 46rem)"
+            width="1000"
+            height="772"
+            srcset="/studio/analyze-detail-mobile.webp"
+          />
+          <img
+            src="/studio/analyze-detail.webp"
+            width="1800"
+            height="997"
+            loading="lazy"
+            alt="Partition boundaries over the first decoded frame, with its selected timeline entry below."
+          />
+        </picture>
+        <figcaption>
+          Frame 1 of 36 with the Partitions overlay.{" "}
+          <a href="/studio/analyze-detail.webp">View the full-size frame inspection</a>
+        </figcaption>
+      </figure>
+      <figure class="byte-detail">
+        <img
+          src="/studio/analyze-bytes.webp"
+          width="1030"
+          height="352"
+          loading="lazy"
+          alt="Highlighted sequence header bytes in Studio’s bitstream view."
+        />
+        <figcaption>
+          The first packet includes the sequence header. Its length prefix starts at byte 46 (0x2E).
+        </figcaption>
+      </figure>
+    </article>
+    <article class="tour-step">
+      <div>
+        <h3>Validate the stream.</h3>
+        <p>
+          Studio checked 90 open bitstream units (OBUs) in <cite>Dusk Ridges</cite>. The completed
+          checks reported zero errors, warnings, or informational findings.
+        </p>
+      </div>
+      <figure>
+        <img
+          src="/studio/validate.webp"
+          width="2200"
+          height="318"
+          loading="lazy"
+          alt="Studio’s Findings view reports no errors in the completed syntax and stream checks."
+        />
+        <figcaption>
+          <a href="/studio/validate.webp">Read the full-size validation result</a>
+        </figcaption>
+      </figure>
+    </article>
+    <article class="tour-step">
+      <div>
+        <h3>Compare the pictures.</h3>
+        <p>
+          The wipe shows the source and its decoded AV2 frame at the same position. Look along the
+          ridge where it crosses the center line.
+        </p>
+      </div>
+      <figure>
+        <img
+          src="/studio/compare.webp"
+          width="1000"
+          height="564"
+          loading="lazy"
+          alt="The first aligned pair of frames with the vertical wipe at the center of the mountain scene."
+        />
+        <figcaption>First frame, with the wipe at 50%.</figcaption>
+      </figure>
+    </article>
+    <p class="tour-guides">
+      <a href={studio.jobsGuide}>Queue batch jobs</a>
+      <a href={studio.experimentGuide}>Run encoding experiments</a>
     </p>
   </section>
 
-  <section class="section" id="toolkit" aria-labelledby="toolkit-h">
-    <h2 id="toolkit-h">Download the splot toolkit</h2>
-    <p class="intro">Each archive contains the splot command-line tool and the C SDK.</p>
-    <DownloadCards downloads={toolkit.downloads} />
-    <p class="after">
-      <a class="btn btn-quiet" href={toolkit.releases}>
-        All toolkit releases
-      </a>
-    </p>
-  </section>
-
-  <section class="section" id="studio" aria-labelledby="studio-h">
-    <h2 id="studio-h">Splot Studio</h2>
-    <p class="intro">A desktop application for encoding video to AV2.</p>
+  <section class="section product-download" id="studio" aria-labelledby="studio-h">
+    <h2 id="studio-h">Get Splot Studio</h2>
+    <p class="intro">Desktop installers for Windows, macOS, and Linux.</p>
     {studio.downloadsPublished ? (
       <DownloadCards downloads={studio.downloads} />
     ) : (
       <p class="after">Stable installers are not available yet.</p>
     )}
     <p class="after">
-      <a class="btn btn-quiet" href={studio.releases}>
-        All releases
-      </a>
+      <a href={studio.releases}>All Studio releases</a>
+    </p>
+  </section>
+
+  <section class="section product-download" id="toolkit" aria-labelledby="toolkit-h">
+    <h2 id="toolkit-h">Splot AV2 toolkit</h2>
+    <p class="intro">Each archive contains the splot command-line tool and the C SDK.</p>
+    <DownloadCards downloads={toolkit.downloads} />
+    <p class="after toolkit-links">
+      <a href={toolkit.releases}>All toolkit releases</a>
+      <a href="#install">Install from source</a>
     </p>
   </section>
 

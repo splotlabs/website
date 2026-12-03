@@ -41,9 +41,16 @@ export const toolkit = {
   ],
 };
 
-const studioReleases = "https://github.com/splotlabs/splot-studio/releases";
+const studioRepo = "https://github.com/splotlabs/splot-studio";
+const studioReleases = `${studioRepo}/releases`;
 
 export const studio = {
+  repo: studioRepo,
+  experimentGuide: `${studioRepo}#experiment-and-keep-notes`,
+  jobsGuide: `${studioRepo}#encode-simply-or-deeply`,
+  headline: "Encode, analyze, validate, and compare AV2 video.",
+  introduction:
+    "Turn a source clip into an AV2 stream. Inspect its frames and bytes, check it for conformance, and compare the decoded picture with the original.",
   // Enable after the first complete stable release passes public download checks.
   downloadsPublished: true,
   releases: studioReleases,
@@ -71,11 +78,8 @@ export const studio = {
 };
 
 export const nav = [
-  { href: "/#studio", label: "Studio" },
-  { href: "/#workflow", label: "Workflow" },
-  { href: "/#capabilities", label: "Capabilities" },
-  { href: "/#install", label: "Install" },
-  { href: "/#status", label: "Status" },
+  { href: "/#studio-overview", label: "Studio" },
+  { href: "/#toolkit", label: "AV2 toolkit" },
   { href: "/benchmarks/", label: "Benchmarks" },
 ];
 

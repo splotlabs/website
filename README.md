@@ -1,7 +1,8 @@
 # splot website
 
 The source of [splotlabs.io](https://splotlabs.io), the website for
-[splot](https://github.com/splotlabs/splot): an encoder, a decoder and a validator for AV2.
+[Splot Studio](https://github.com/splotlabs/splot-studio) and the
+[splot AV2 toolkit](https://github.com/splotlabs/splot).
 
 The website is one static landing page, a benchmarks page and a 404 page. The benchmarks page
 reads the published benchmark datasets of
@@ -33,7 +34,7 @@ Chromium.
 ## Edit the content
 
 Links, commands and facts are in `src/data/site.ts`. The page text is in `src/pages/index.astro`.
-Each product claim comes from the splot repository. If you change a claim, update
+Each product claim comes from its product repository. If you change a claim, update
 [docs/CONTENT-SOURCES.md](./docs/CONTENT-SOURCES.md).
 
 The design rules are in [DESIGN.md](./DESIGN.md). The test record is in [docs/QA.md](./docs/QA.md).
