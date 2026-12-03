@@ -2,7 +2,7 @@
 
 Toolkit claims and commands on the website come from the product repository
 [splotlabs/splot](https://github.com/splotlabs/splot) at commit
-`51cbb5ebe9645be015b22343ffa7623bf42b6e54` (2026-12-01).
+`34d2af7046ef7b4a8c00112684b73da94079518b` (2026-12-03).
 
 The website does not fetch upstream content at build time. At runtime, only the benchmarks page
 fetches content: the published datasets in the `published/` directory of
@@ -30,7 +30,7 @@ Status values:
 | Encode text, the six options, and the `ffmpeg … \| splot encode` command                                                                      | `README.md`, "Encode. Beautifully."                         | Documented                                                      |
 | Decode text and the `mpv` and Y4M commands                                                                                                    | `README.md`, "Watch. Instantly." and "Decode. Every frame." | Documented                                                      |
 | Validate text, `--json`, `splot explain …`, stable exit codes                                                                                 | `README.md`, "Validate. With proof."                        | Documented                                                      |
-| Embed text (pre-release C API with zero-copy visible plane views), crate names, seven core C functions, `cargo build --release -p splot-capi` | `README.md`, "Embed. In a few lines."                       | Documented                                                      |
+| C declarations and layouts may change in pre-1.0 minor releases, zero-copy views, Rust crates, C calls, `cargo build --release -p splot-capi` | `README.md`, "Embed. In a few lines."                       | Documented                                                      |
 | Install commands, rustup, the CPU requirements note                                                                                           | `README.md`, "Install. From source."                        | Documented                                                      |
 | "The project reports that the encoder, decoder and validator work end to end…"                                                                | `README.md`, "Where it stands."                             | Documented. The website states it as a report from the project. |
 | "Uses outside its permissions, including typical commercial deployments, require a separate agreement…"                                       | `LICENSE.md`, license body; `README.md`, "License."         | Documented. README wording as revised in splot PR 1791          |
