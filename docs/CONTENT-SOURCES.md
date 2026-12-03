@@ -1,6 +1,6 @@
 # Content sources
 
-All product claims and commands on the website come from the product repository
+Toolkit claims and commands on the website come from the product repository
 [splotlabs/splot](https://github.com/splotlabs/splot) at commit
 `51cbb5ebe9645be015b22343ffa7623bf42b6e54` (2026-12-01).
 
@@ -35,6 +35,26 @@ Status values:
 | "The project reports that the encoder, decoder and validator work end to end…"                                                                | `README.md`, "Where it stands."                             | Documented. The website states it as a report from the project. |
 | "Uses outside its permissions, including typical commercial deployments, require a separate agreement…"                                       | `LICENSE.md`, license body; `README.md`, "License."         | Documented. README wording as revised in splot PR 1791          |
 | `public/favicon.svg`, `src/brand/og.svg`, `public/og.png`                                                                                     | Adapted from `docs/assets/hero.svg`                         | Checked against the SVG markup                                  |
+
+## Splot Studio
+
+The [Studio README](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/README.md)
+describes the desktop application. The
+[release notes](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/docs/release/RELEASE-NOTES-0.1.0.md)
+document the platform requirements at that commit. The published Linux build metadata
+records a measured glibc minimum of 2.35. The macOS build metadata records a minimum
+system version of 15.0. Both files are assets in the
+[stable v0.1.0 release](https://github.com/splotlabs/splot-studio/releases/tag/v0.1.0).
+
+The [Studio download contract](https://github.com/splotlabs/splot-studio/issues/28)
+defines exact installer names for Windows x86_64, macOS Apple Silicon and Linux x86_64.
+The links use GitHub's `releases/latest/download/` paths. The
+[Studio release workflow specification](https://github.com/splotlabs/splot-studio/issues/107)
+requires the same aliases for every complete stable release. The page also links to All
+releases for release details and checksums.
+
+The [public delivery job](https://github.com/splotlabs/splot-studio/actions/runs/47058257957)
+verified the immutable v0.1.0 release and its public installers before website activation.
 
 ## Benchmarks page
 

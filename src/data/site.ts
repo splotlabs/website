@@ -1,4 +1,3 @@
-// Product facts and commands come from the splot README.
 // See docs/CONTENT-SOURCES.md before you change them.
 export const repo = "https://github.com/splotlabs/splot";
 export const websiteRepo = "https://github.com/splotlabs/website";
@@ -15,7 +14,37 @@ export const links = {
   rustup: "https://rustup.rs",
 };
 
+const studioReleases = "https://github.com/splotlabs/splot-studio/releases";
+
+export const studio = {
+  // Enable after the first complete stable release passes public download checks.
+  downloadsPublished: true,
+  releases: studioReleases,
+  downloads: [
+    {
+      platform: "Windows x86_64",
+      requirements: "64-bit Windows 10 or 11 and an x86-64-v3 processor with AVX2.",
+      label: "Download Windows Setup (.exe)",
+      url: `${studioReleases}/latest/download/splot-studio-windows-x86_64-setup.exe`,
+    },
+    {
+      platform: "macOS Apple Silicon",
+      requirements: "macOS 15 or later and an Apple silicon processor.",
+      label: "Download macOS installer (.pkg)",
+      url: `${studioReleases}/latest/download/splot-studio-macos-arm64.pkg`,
+    },
+    {
+      platform: "Linux x86_64",
+      requirements:
+        "An x86-64-v3 processor with AVX2, glibc 2.35 or later, fontconfig, and a Wayland or X11 desktop.",
+      label: "Download Linux AppImage",
+      url: `${studioReleases}/latest/download/splot-studio-linux-x86_64.AppImage`,
+    },
+  ],
+};
+
 export const nav = [
+  { href: "/#studio", label: "Studio" },
   { href: "/#workflow", label: "Workflow" },
   { href: "/#capabilities", label: "Capabilities" },
   { href: "/#install", label: "Install" },

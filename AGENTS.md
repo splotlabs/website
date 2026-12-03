@@ -1,13 +1,14 @@
 # Instructions for agents
 
-This repository is the website for [splot](https://github.com/splotlabs/splot), an AV2 toolkit.
+This repository is the website for the [splot](https://github.com/splotlabs/splot) AV2 toolkit
+and the [Splot Studio](https://github.com/splotlabs/splot-studio) desktop application.
 `CLAUDE.md` points to this file.
 
 ## Decisions that are final
 
 Do not ask the owner to make these decisions again.
 
-- Scope: one English landing page for splot, one benchmarks page (`/benchmarks/`), and a 404 page.
+- Scope: one English landing page for splot and Splot Studio, one benchmarks page (`/benchmarks/`), and a 404 page.
   No analytics, forms, accounts, CMS, blog, payments, backend, or browser codec demo.
 - Production origin: `https://splotlabs.io` (the apex domain, not `www`).
 - Repository: `splotlabs/website`, public, PolyForm Noncommercial 1.0.0.
@@ -47,11 +48,14 @@ Do not ask the owner to make these decisions again.
 
 ## Rules for copy
 
-- Each product claim and command must come from the splot repository. Record the source in
+- Each product claim and command must come from the repository for that product. Record the source in
   `docs/CONTENT-SOURCES.md`, with the upstream commit.
 - Say "source-available". Do not say "open source".
 - Keep the pre-alpha status visible.
-- Do not add users, testimonials, release dates, binary downloads, or simulated tool output.
+- Do not add users, testimonials, release dates or simulated tool output.
+- Link to Studio installers only through the stable installer aliases in the Studio download
+  contract. Enable these links only after all three public installers pass release verification.
+  Do not add binary downloads for the splot toolkit.
 - Benchmark results appear only on the benchmarks page, and only from published datasets that the
   [splotlabs/benchmarks](https://github.com/splotlabs/benchmarks) harness produced. Do not show a
   number that is not in a published dataset. Synthetic test fixtures stay in `tests/fixtures/` and

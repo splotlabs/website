@@ -141,3 +141,21 @@ Before the launch, the zone had no DNS records, so there is nothing to restore.
 
 The zone setting "Always Use HTTPS" is independent of the Worker. To reverse it, set it to off
 in the dashboard: **SSL/TLS**, then **Edge Certificates**.
+
+## First activation of Studio downloads
+
+1. Confirm that the Studio postpublish check passed for the first complete stable release.
+2. Compare the platform requirements in `src/data/site.ts` with the verified stable packages.
+   Use the measured Linux glibc floor from `BUILD.json`.
+3. Record the release evidence and source commit in `docs/CONTENT-SOURCES.md`.
+4. Set `studio.downloadsPublished` to `true` in `src/data/site.ts`.
+5. Run the website checks. Deploy through the existing pull request and merge process.
+6. Open [the production Studio section](https://splotlabs.io/#studio). Check that each of
+   the three links resolves to the corresponding verified installer in the same latest stable
+   release. Compare each download's SHA-256 with the published checksums.
+
+For subsequent stable releases, the Studio public delivery job checks the three aliases
+after GitHub marks the release as latest. A failed check leaves that release as latest.
+Follow the [Studio recovery procedure](https://github.com/splotlabs/splot-studio/blob/108d0b85d9b8b7186f5f75aa91222c0d7c5dc8b7/docs/release/PUBLISHING.md#recovery).
+Repeat the check after a delivery delay. Publish a higher stable version if the release
+contains a defect. The website needs no deployment when Studio changes the release version.
