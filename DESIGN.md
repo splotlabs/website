@@ -66,12 +66,11 @@ System font stack from the SVG. Monospace stack for commands.
   thread budget. The summary shows the aggregates of the dataset; it adds no number.
 - **Segmented choice:** a radio group shown as one row of buttons, for a choice of a few values
   (bit depth, thread budget). The selected value has the primary button colors.
-- **Benchmark views** (benchmarks page only): the views of each stream start closed. The heading
-  of a view opens it, and the link of the page keeps the open views. A view has a filter panel
-  with the panel surface, horizontal SVG bar charts and numeric tables. Each chart has a table
-  with the same data; the table is the accessible source. Cyan, violet and pink label the
-  decoders. Pink text marks a failed status. A wide table scrolls inside its own focusable
-  region, never the page.
+- **Benchmark comparison:** one table shows ten streams per page. Readers select throughput,
+  speedup or thread scaling, then sort all matching streams by name or value. On desktop,
+  column headings stay visible. On phones, each stream name appears above its labeled values.
+  A stream button opens the chart and measurements below its row. The page URL records the
+  filters, metric, sort order, page and open stream.
 
 ## Motion
 
