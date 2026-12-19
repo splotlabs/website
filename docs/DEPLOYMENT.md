@@ -84,7 +84,7 @@ GitHub Actions, and the ruleset makes them a condition of the merge.
 ## Benchmark data origin
 
 The benchmarks page (`/benchmarks/`) reads `index.json`, and then the `summary.json` of the
-selected dataset, in the browser. There is no bucket, no storage domain and no CORS rule to
+newest dataset of each machine, in the browser. There is no bucket, no storage domain and no CORS rule to
 manage. The published datasets are files in the `published/` directory of
 [splotlabs/benchmarks](https://github.com/splotlabs/benchmarks), and the page reads them through
 the raw file host of GitHub:
@@ -93,7 +93,8 @@ the raw file host of GitHub:
 | --------------------------- | ------------------------------------------------------------------------ |
 | `benchmarks.dataBase`       | `https://raw.githubusercontent.com/splotlabs/benchmarks/main/published/` |
 | Index                       | `<dataBase>index.json`                                                   |
-| Dataset                     | `<dataBase>datasets/<dataset_id>/summary.json` and its download files    |
+| Dataset                     | `<dataBase>datasets/<dataset_id>/summary.json`                           |
+| `benchmarks.dataTree`       | `https://github.com/splotlabs/benchmarks/tree/main/published/`           |
 | `connect-src` in `_headers` | `'self'` and the same URL, as a path-scoped source                       |
 
 Publication is a pull request in splotlabs/benchmarks that adds a dataset directory and updates
@@ -104,14 +105,15 @@ cannot be loaded, the page shows the load error state and the static methodology
 Properties of the raw file host that the page must tolerate:
 
 - It serves JSON as `text/plain`. The page parses the body and does not check the content type.
-- It serves the bundles and the other download files as ordinary downloads. The download links
-  are navigations, so they need no `connect-src` entry.
+- It shows no directory. The "Raw data" link of the page goes to the same dataset directory on
+  github.com (`benchmarks.dataTree`). That link is a navigation, so it needs no `connect-src`
+  entry.
 - It caches responses for some minutes. A merged publication can take that long to appear.
 - It sends an open CORS header, and the page sends no credentials (`credentials: "omit"`).
 
-To change the data base, make two edits in one pull request: set `benchmarks.dataBase` in
-`src/data/site.ts` (an https URL with a final `/`), and put the same URL in `connect-src` in
-`public/_headers`. Do not add other sources. The test "connect-src names exactly the data base"
+To change the data base, make three edits in one pull request: set `benchmarks.dataBase` in
+`src/data/site.ts` (an https URL with a final `/`), put the same URL in `connect-src` in
+`public/_headers`, and set `benchmarks.dataTree` to the page that shows the same directory. Do not add other sources. The test "connect-src names exactly the data base"
 in `tests/benchmarks.spec.ts` fails when the two do not agree.
 
 ## Roll back the content

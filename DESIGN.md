@@ -59,18 +59,21 @@ System font stack from the SVG. Monospace stack for commands.
 - **Command panel:** a header with "Copy all", then one row for each command.
 - **Command:** one command with a Copy button, for use in cards.
 - **Card:** the same surface as the panel. A colored eyebrow, an `h3`, text, then commands.
-- **Benchmark summary** (benchmarks page only): the first thing below the scope panel. A
-  headline, then one tile for each decoder that the lead decoder is compared with: the pair,
-  one large ratio (52–88 px, weight 600), the matched streams, the ratio of the other bit depths,
-  and a sorted bar for each stream around the line of ratio 1. A table below the tiles has the same ratio for each bit depth and
-  thread budget. The summary shows the aggregates of the dataset; it adds no number.
+- **Benchmark summary** (benchmarks page only): the first screen below the page heading. A
+  claim, one sentence that names the machine and the thread count, the two choices, then one tile
+  for each decoder that the lead decoder is compared with. A tile has one large ratio (52–88 px,
+  weight 600), the decoder, a sorted bar for each stream around the line of ratio 1, and the
+  number of streams in the average. The large ratios are the only large element of the page.
+  The summary shows the aggregates of the dataset. It adds no number.
 - **Segmented choice:** a radio group shown as one row of buttons, for a choice of a few values
-  (bit depth, thread budget). The selected value has the primary button colors.
-- **Benchmark comparison:** one table shows ten streams per page. Readers select throughput,
-  speedup or thread scaling, then sort all matching streams by name or value. On desktop,
-  column headings stay visible. On phones, each stream name appears above its labeled values.
-  A stream button opens the chart and measurements below its row. The page URL records the
-  filters, metric, sort order, page and open stream.
+  (machine, bit depth). The selected value has the primary button colors. A choice with one value
+  is not shown. The page URL records the two choices after the reader changes one.
+- **Benchmark tables:** one table has the same ratio for each thread count, with the thread count
+  of the summary marked. One folded table has all streams of the bit depth: frames/s for each
+  decoder, the ratio of the lead decoder, and the status of each failed run. Tables scroll in
+  their own region on narrow screens.
+- **Benchmark facts:** one row below the tables: the machine, the decoders with their commit, the
+  publication date and a link to the raw data. The page has no dataset selector and no history.
 
 ## Motion
 

@@ -120,6 +120,8 @@ export const cApi = [
 export const benchmarks = {
   // The directory that contains index.json, with a final "/".
   dataBase: "https://raw.githubusercontent.com/splotlabs/benchmarks/main/published/",
+  // The same directory as a page that a reader can browse. The "Raw data" link uses it.
+  dataTree: "https://github.com/splotlabs/benchmarks/tree/main/published/",
   repo: "https://github.com/splotlabs/benchmarks",
   methodology: "https://github.com/splotlabs/benchmarks/blob/main/docs/METHODOLOGY.md",
   reproduce: "https://github.com/splotlabs/benchmarks/blob/main/docs/REPRODUCE.md",

@@ -36,7 +36,7 @@ const MAX = {
   isa: 1024,
   arguments: 256, // build command arguments
 };
-export type BuildOrigin = (typeof buildOrigins)[number];
+type BuildOrigin = (typeof buildOrigins)[number];
 
 export interface IndexEntry {
   dataset_id: string;
@@ -828,9 +828,3 @@ export function implLabel(i: Implementation): string {
     ? `${name} ${i.release.version} (${shortCommit(i.commit)})`
     : `${name} ${shortCommit(i.commit)} (development)`;
 }
-
-export const buildOriginText: Record<BuildOrigin, string> = {
-  "source-release": "Built by the harness from the release source. Not an upstream binary.",
-  "source-development": "Built by the harness from development source.",
-  "upstream-release-asset": "Official binary from the upstream release.",
-};
